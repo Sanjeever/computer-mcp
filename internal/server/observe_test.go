@@ -40,6 +40,21 @@ func TestObservationDiffAfterInput(t *testing.T) {
 	requireCode(t, observe(ctx, s, ObserveArgs{SinceSnapshotID: base}), "stale_snapshot")
 }
 
+func TestDiffComparesActionStateByValue(t *testing.T) {
+	snapshot := func(checked bool, actions ...string) *Snapshot {
+		return &Snapshot{Elements: []desktop.Element{{ID: "box", Checked: &checked, AvailableActions: actions}}}
+	}
+	base := snapshot(false, "check", "uncheck")
+	if len(diffSnapshots(base, snapshot(false, "check", "uncheck")).Elements) != 0 {
+		t.Fatal("equal state reported as changed")
+	}
+	for _, next := range []*Snapshot{snapshot(true, "check", "uncheck"), snapshot(false)} {
+		if len(diffSnapshots(base, next).Elements) != 1 {
+			t.Fatal("missing state or capability change")
+		}
+	}
+}
+
 func TestSubtreeAndDiffScopeValidation(t *testing.T) {
 	s, _ := setup()
 	ctx := context.Background()

@@ -1,6 +1,10 @@
 package server
 
-import "github.com/Sanjeever/computer-mcp/internal/desktop"
+import (
+	"reflect"
+
+	"github.com/Sanjeever/computer-mcp/internal/desktop"
+)
 
 type SnapshotDiff struct {
 	Snapshot
@@ -30,7 +34,7 @@ func diffSnapshots(old, current *Snapshot) SnapshotDiff {
 	}
 	for _, e := range current.Elements {
 		d.Order = append(d.Order, e.ID)
-		if p, ok := previous[e.ID]; !ok || p != e {
+		if p, ok := previous[e.ID]; !ok || !reflect.DeepEqual(p, e) {
 			d.Elements = append(d.Elements, e)
 		}
 		delete(previous, e.ID)

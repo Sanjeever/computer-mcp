@@ -105,16 +105,25 @@ type Window struct {
 	OwnerID     string `json:"-"`
 }
 type Element struct {
-	ID       string `json:"element_id"`
-	Parent   string `json:"parent_id,omitempty"`
-	Role     string `json:"role"`
-	Name     string `json:"name,omitempty"`
-	Value    string `json:"value,omitempty"`
-	Bounds   Rect   `json:"bounds"`
-	Enabled  bool   `json:"enabled"`
-	Focused  bool   `json:"focused"`
-	Password bool   `json:"password,omitempty"`
-	OCRText  string `json:"ocr_text,omitempty"`
+	ID               string   `json:"element_id"`
+	Parent           string   `json:"parent_id,omitempty"`
+	Role             string   `json:"role"`
+	Name             string   `json:"name,omitempty"`
+	Value            string   `json:"value,omitempty"`
+	Bounds           Rect     `json:"bounds"`
+	Enabled          bool     `json:"enabled"`
+	Focused          bool     `json:"focused"`
+	Password         bool     `json:"password,omitempty"`
+	OCRText          string   `json:"ocr_text,omitempty"`
+	AvailableActions []string `json:"available_actions,omitempty"`
+	Checked          *bool    `json:"checked,omitempty"`
+}
+
+// ActionBackend operates on retained accessibility objects on the desktop worker.
+// ResolveAction also verifies membership in the original window, without hit testing.
+type ActionBackend interface {
+	ResolveAction(context.Context, Window, string) (Element, error)
+	PerformAction(context.Context, string, string, string) error
 }
 type Display struct {
 	ID     string `json:"display_id"`
