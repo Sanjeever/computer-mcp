@@ -52,7 +52,8 @@ func New() (Backend, error) {
 	if err := hr(b.automation.QueryInterface(&w.IID_IUIAutomation2, unsafe.Pointer(&a2))); err != nil {
 		return fail(err)
 	}
-	err := errors.Join(hr(a2.Put_ConnectionTimeout(500)), hr(a2.Put_TransactionTimeout(500)))
+	// Pattern methods otherwise focus the element before invoking it.
+	err := errors.Join(hr(a2.Put_ConnectionTimeout(500)), hr(a2.Put_TransactionTimeout(500)), hr(a2.Put_AutoSetFocus(0)))
 	a2.Release()
 	if err != nil {
 		return fail(err)
@@ -63,7 +64,14 @@ func New() (Backend, error) {
 	if err = hr(b.automation.CreateCacheRequest(&b.cache)); err != nil {
 		return fail(err)
 	}
-	for _, property := range []w.UIA_PROPERTY_ID{w.UIA_NamePropertyId, w.UIA_LocalizedControlTypePropertyId, w.UIA_BoundingRectanglePropertyId, w.UIA_IsEnabledPropertyId, w.UIA_HasKeyboardFocusPropertyId, w.UIA_IsPasswordPropertyId, w.UIA_ValueValuePropertyId, w.UIA_NativeWindowHandlePropertyId} {
+	for _, property := range []w.UIA_PROPERTY_ID{
+		w.UIA_NamePropertyId, w.UIA_LocalizedControlTypePropertyId, w.UIA_BoundingRectanglePropertyId,
+		w.UIA_IsEnabledPropertyId, w.UIA_HasKeyboardFocusPropertyId, w.UIA_IsPasswordPropertyId,
+		w.UIA_ValueValuePropertyId, w.UIA_NativeWindowHandlePropertyId, w.UIA_ControlTypePropertyId,
+		w.UIA_IsInvokePatternAvailablePropertyId, w.UIA_IsExpandCollapsePatternAvailablePropertyId,
+		w.UIA_IsValuePatternAvailablePropertyId, w.UIA_ValueIsReadOnlyPropertyId,
+		w.UIA_IsTogglePatternAvailablePropertyId, w.UIA_ToggleToggleStatePropertyId,
+	} {
 		if err = hr(b.cache.AddProperty(property)); err != nil {
 			return fail(err)
 		}
@@ -261,11 +269,16 @@ func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
 	n.Password = password != 0
 	if !n.Password {
 		var v w.VARIANT
-		if e.GetCachedPropertyValue(w.UIA_ValueValuePropertyId, &v) >= 0 {
-			if v.Vt == w.VT_BSTR {
+		readable := false
+		if e.GetCachedPropertyValueEx(w.UIA_ValueValuePropertyId, 1, &v) >= 0 {
+			readable = v.Vt == w.VT_BSTR
+			if readable {
 				n.Value = w.BstrToStr(*v.BstrVal())
 			}
 			w.VariantClear(&v)
+		}
+		if id != "" {
+			cachedActions(e, &n, readable)
 		}
 	}
 	return n, nil

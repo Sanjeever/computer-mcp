@@ -32,6 +32,8 @@ type windowsFixture struct {
 	Popup       w.HWND
 	PopupCover  w.HWND
 	WindowCover w.HWND
+	ActionEdit  w.HWND
+	ActionBox   w.HWND
 }
 
 func TestWindowsFixtureProcess(t *testing.T) {
@@ -77,6 +79,29 @@ func TestWindowsFixtureProcess(t *testing.T) {
 	}
 	fixture := windowsFixture{Editor: editor, Canvas: canvas}
 	targets := []w.HWND{canvas, root, editor}
+	var actionButton w.HWND
+	if os.Getenv("COMPUTER_MCP_ACTION_TARGET") == "1" {
+		other, code := w.CreateWindowExW(0, w.StrToPwstr("STATIC"), w.StrToPwstr("Background actions"), w.WS_OVERLAPPEDWINDOW, 200, 200, 450, 280, 0, 0, 0, nil)
+		if other == 0 {
+			t.Fatal(code)
+		}
+		defer w.DestroyWindow(other)
+		control := func(class, name string, style w.WINDOW_STYLE, y int32) w.HWND {
+			child, code := w.CreateWindowExW(0, w.StrToPwstr(class), w.StrToPwstr(name), w.WS_CHILD|w.WS_VISIBLE|style, 10, y, 300, 32, other, 0, 0, nil)
+			if child == 0 {
+				t.Fatal(code)
+			}
+			return child
+		}
+		fixture.ActionEdit = control("EDIT", "", 0, 10)
+		fixture.ActionBox = control("BUTTON", "Fixture checkbox", w.WINDOW_STYLE(w.BS_AUTOCHECKBOX), 60)
+		actionButton = control("BUTTON", "Fixture submit", 0, 110)
+		fixture.InactiveID = windowID(other)
+		targets = append(targets, other)
+		if ok, code := w.SetWindowPos(other, w.HWND_BOTTOM, 0, 0, 0, 0, w.SWP_NOSIZE|w.SWP_NOMOVE|w.SWP_NOACTIVATE|w.SWP_SHOWWINDOW); ok == 0 {
+			t.Fatal(code)
+		}
+	}
 	var titlelessMenu w.HWND
 	if os.Getenv("COMPUTER_MCP_WINDOWS_TITLELESS_MENU") == "1" {
 		titlelessMenu, code = w.CreateWindowExW(0, w.StrToPwstr("STATIC"), nil, w.WS_POPUP|w.WS_BORDER|w.WINDOW_STYLE(w.SS_NOTIFY), 0, 0, 140, 42, root, 0, 0, nil)
@@ -94,6 +119,10 @@ func TestWindowsFixtureProcess(t *testing.T) {
 	for _, target := range targets {
 		var original uintptr
 		procedure := syscall.NewCallback(func(h w.HWND, message uint32, param w.WPARAM, data w.LPARAM) w.LRESULT {
+			if actionButton != 0 && message == w.WM_COMMAND && w.HWND(data) == actionButton && uint32(param)>>16 == w.BN_CLICKED {
+				w.SetWindowTextW(fixture.ActionEdit, w.StrToPwstr("submitted"))
+				return 0
+			}
 			if openDialog != 0 && h == root && message == w.WM_COMMAND && w.HWND(data) == openDialog && uint32(param)>>16 == w.BN_CLICKED {
 				w.MessageBoxW(root, w.StrToPwstr("Close this fixture dialog to return to the main window."), w.StrToPwstr(fixtureDialogTitle), w.MB_OK)
 				return 0
@@ -295,6 +324,71 @@ func requireFixtureActive(t *testing.T, fixture windowsFixture) {
 	root, err := hwnd(fixture.Window.ID)
 	if err != nil || w.GetForegroundWindow() != root {
 		t.Fatal("dedicated fixture is not active; refusing to send input")
+	}
+}
+
+func TestNativeWindowsBackgroundActions(t *testing.T) {
+	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
+	b, f := startWindowsFixture(t)
+	actions := b.(ActionBackend)
+	ctx := t.Context()
+	target := Window{ID: f.InactiveID, PID: f.Window.PID}
+	var before w.POINT
+	if ok, code := w.GetCursorPos(&before); ok == 0 {
+		t.Fatal(code)
+	}
+	for _, action := range []string{"set_value", "check", "uncheck", "invoke"} {
+		nodes, _, err := b.Observe(ctx, target, ObserveOptions{Limit: 100, MaxDepth: 64})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := ""
+		for _, n := range nodes {
+			if slices.Contains(n.AvailableActions, action) && (action != "invoke" || n.Name == "Fixture submit") {
+				id = n.ID
+				break
+			}
+		}
+		if id == "" {
+			t.Fatalf("missing %s", action)
+		}
+		if _, err := actions.ResolveAction(ctx, f.Window, id); err == nil {
+			t.Fatal("accepted wrong window")
+		}
+		if _, err := actions.ResolveAction(ctx, target, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := actions.PerformAction(ctx, id, action, "你好 🌏"); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		var matched bool
+		for range 20 {
+			switch action {
+			case "set_value":
+				matched = fixtureText(t, f.ActionEdit) == "你好 🌏"
+			case "invoke":
+				matched = fixtureText(t, f.ActionEdit) == "submitted"
+			default:
+				checked := fixtureMessage(t, f.ActionBox, w.BM_GETCHECK, 0, 0)
+				matched = action == "check" && checked == 1 || action == "uncheck" && checked == 0
+			}
+			if matched {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !matched {
+			t.Fatalf("%s did not produce expected fixture state", action)
+		}
+		requireFixtureActive(t, f)
+		var after w.POINT
+		if ok, _ := w.GetCursorPos(&after); ok == 0 || after != before {
+			t.Fatalf("%s moved pointer", action)
+		}
+		focus, err := b.Focus(f.Window)
+		if err != nil || !focus.Focused || focus.Value != "" {
+			t.Fatalf("%s disturbed foreground edit: %v", action, err)
+		}
 	}
 }
 
