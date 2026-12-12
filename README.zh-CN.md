@@ -2,7 +2,7 @@
 
 [English](https://github.com/Sanjeever/computer-mcp/blob/main/README.md)
 
-Computer MCP 通过 stdio MCP 为 AI Agent 提供原生桌面操作。Agent 可用无障碍树和截图观察窗口，再点击、输入、滚动或拖拽。
+Computer MCP 通过 stdio MCP 为 AI Agent 提供原生桌面操作。Agent 可读取无障碍树，操作后台窗口中受支持的控件，也可借助截图和鼠标键盘完成绘图等视觉任务。
 
 ## 用 Computer MCP 绘图
 
@@ -52,6 +52,6 @@ macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能
 
 ## 工具
 
-调用 `computer_status` 检查权限与能力。通过 `computer_window` 列出窗口并激活指定 `window_id`，再调用 `computer_observe`。鼠标操作使用最新快照及其对应的图片坐标。[工具说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#工具)
+调用 `computer_status` 检查权限与能力。通过 `computer_window` 列出窗口，将准确的 `window_id` 传给 `computer_observe`。使用 `computer_action` 执行控件在 `available_actions` 中列出的动作，无需激活窗口。需要物理输入时，先激活目标再重新观察。[工具说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#工具)
 
 [使用指南](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md) · [开发与发布](https://github.com/Sanjeever/computer-mcp/blob/main/docs/development.zh-CN.md) · [版本发布](https://github.com/Sanjeever/computer-mcp/releases) · [MIT 许可证](https://github.com/Sanjeever/computer-mcp/blob/main/LICENSE)

@@ -67,6 +67,7 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 | `computer_status`  | 平台、权限或能力检查、显示器坐标   |
 | `computer_window`  | 列出、激活、移动和调整窗口         |
 | `computer_observe` | 有界无障碍树及可选 JPEG 截图       |
+| `computer_action`  | 后台操作按钮、文本框和复选框       |
 | `computer_click`   | 点击快照元素或图片坐标             |
 | `computer_move`    | 移动鼠标到图片坐标，可选悬停       |
 | `computer_type`    | 在当前焦点插入 Unicode 文本        |
@@ -76,11 +77,36 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 | `computer_batch`   | 使用同一张窗口截图连续绘制多笔     |
 | `computer_wait`    | 等待窗口或无障碍文本匹配           |
 
-先调用 `computer_window({"action":"list"})`，激活精确 `window_id`，再观察窗口。截图坐标相对于返回图片，左上角为 `(0, 0)`。`region` 和窗口边界使用桌面坐标，macOS 为逻辑点，Windows 为 DPI 感知像素，由服务完成转换。
+先调用 `computer_window({"action":"list"})`，再将准确的 `window_id` 传给 `computer_observe`。后台观察与无障碍动作无需激活窗口或截图。需要向窗口发送物理输入时，先激活目标再重新观察。截图坐标相对于返回图片，左上角为 `(0, 0)`。`region` 和窗口边界使用桌面坐标，macOS 为逻辑点，Windows 为 DPI 感知像素，由服务完成转换。
 
 `computer_window` 最多列出 512 个可见、非最小化的应用窗口。`by_app` 忽略大小写精确匹配返回的 `app` 或已有的 `app_id`，`by_title` 忽略大小写匹配标题子串。可组合筛选条件以缩小列表范围。`activate` 和 `move` 要求唯一匹配，或单独提供精确 `window_id`。多个匹配返回 `ambiguous_window`。窗口 ID 是原生窗口身份的不透明引用，窗口在改名后仍可枚举时，ID 保持稳定。
 
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
+
+### 后台无障碍动作
+
+从控件的 `available_actions` 中选择动作。未返回该字段表示没有发现受支持的动作。复选框状态明确时还会返回 `checked`。使用最新窗口快照及其中的元素 ID。例如，要确保复选框已勾选，可用以下参数调用 `computer_action`。
+
+```json
+{
+  "snapshot_id": "<snapshot_id>",
+  "element_id": "<element_id>",
+  "action": "check",
+  "observe_after": {}
+}
+```
+
+- `check` 要求勾选，`uncheck` 要求取消勾选。混合状态的复选框不提供这两项动作。
+- `set_value` 替换可读、可写的非密码文本框的全部内容。仅此动作需要 `value`，传 `""` 可清空。最多 1,024 个 UTF-16 码元，不能包含 NUL。当前值已被截断的字段不提供该动作。应用对直接赋值和逐键输入的处理可能不同。
+- `invoke` 触发按钮命令。请观察后续界面确认效果。
+
+服务会重新检查原窗口和控件，拒绝受模态窗口阻挡、目标已变化或动作不可用的请求。目标可以被其他窗口遮挡。服务不会激活窗口、移动鼠标、发送按键或回退到物理点击。应用自身仍可能弹出对话框或改变焦点。菜单快照、桌面截图和纯截图快照无法提供动作目标。
+
+成功和工具报错时都应检查 `delivery`。`not_delivered` 表示未派发，包括返回 `already_satisfied:true` 的成功请求。跳过写入时原快照仍可用，直到新观察替换它。`delivered_verified` 表示已回读并确认字段值或勾选状态。`delivered_unverified` 表示系统已接受动作，效果尚未确认，成功的 `invoke` 也返回此状态。`unknown` 表示动作可能已送达应用。投递不确定或效果未验证时，先重新观察，再决定是否重复操作。`action_unavailable` 表示控件未提供该动作，`action_unverified` 表示回读结果与预期不符。
+
+可选的 `observe_after:{}` 会在成功后重新读取原窗口的无障碍树，包括跳过写入的情况。传 `observe_after:{"screenshot":true}` 还会附带窗口 JPEG。后续观察使用默认筛选条件和图片设置。下一次输入使用新的 `observation.snapshot_id`。后续观察失败时，动作回执会附带 `observation_error`。
+
+### 物理输入与快照
 
 ```json
 { "window_id": "<window_id>", "screenshot": true }
@@ -168,7 +194,7 @@ macOS 可通过 `ocr:true` 对返回截图执行本地 Vision 识别，启用英
 - 窗口鼠标输入复核窗口几何位置与就绪状态，元素点击还会复核元素。命中检查覆盖点击、移动、滚动位置及所有拖动路径点。外部变化仍可能与检查发生竞争，路径点之间也不会逐像素检查。命中检查失败返回 `target_obscured`。Windows 的 `detail` 包含原因、桌面点及可用的目标窗口、命中窗口和所属窗口 ID。macOS 可给出命中角色和窗口 ID，或说明无法验证归属的原因。
 - 请求预算为 15 秒，包含排队时间。单个工作线程持有用户级文件锁时执行桌面请求。`busy` 表示本进程 16 项队列已满，或其他实例持有锁。原生调用超时后，仍占用工作线程和锁直到返回。
 - 点击使用真实鼠标事件。组合键使用虚拟键；macOS 字母与数字快捷键对应 US 键盘物理位置。Unicode 文本插入不依赖这些快捷键。自绘控件可能需要图片坐标和具备视觉能力的 Agent。
-- 工具成功表示输入已发送或系统调用已接受，不保证应用完成预期任务。超时和取消不会触发输入自动重试。
+- 输入工具成功表示输入已发送、系统调用已接受或目标状态已满足。即使控件状态已验证，也无法保证应用完成预期任务。超时和取消不会触发输入自动重试。
 - 服务端报告请求级超时或取消时，会通过 `timing.stage` 与 `timing.elapsed_ms` 返回当前阶段和耗时。确认输入已发送后，若后续观察超时或取消，这两项位于 `observation_error` 中。`computer_status`、`computer_observe` 和 `computer_wait` 会说明本次未发送输入。设置 `COMPUTER_MCP_TIMINGS=1` 可在 stderr 记录阶段耗时与工具名。macOS 截图分为 `capture_shareable_content`、`capture_image` 和 `capture_encode`。如果多个实例使用同一可执行路径且 ScreenCaptureKit 持续阻塞，请停止其他实例，再重启受影响的实例。
 - 语义快照省略密码值，截图仍可能包含屏幕上的敏感内容。Agent 应将桌面文本视为不可信输入。
 

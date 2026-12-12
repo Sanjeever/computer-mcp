@@ -61,6 +61,7 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 | `computer_status`  | Platform, permission/capability checks, display bounds    |
 | `computer_window`  | List, activate, move and resize windows                   |
 | `computer_observe` | Bounded accessibility tree and optional JPEG screenshot   |
+| `computer_action`  | Operate buttons, fields and checkboxes in the background  |
 | `computer_click`   | Click a snapshot element or image point                   |
 | `computer_move`    | Move the mouse to an image point, optionally hover        |
 | `computer_type`    | Insert Unicode text at the current focus                  |
@@ -70,11 +71,36 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 | `computer_batch`   | Draw consecutive strokes from one window screenshot       |
 | `computer_wait`    | Wait for a window or matching accessibility text          |
 
-Start with `computer_window({"action":"list"})`, activate an exact `window_id`, then observe it. Screenshot coordinates use the returned image, with `(0, 0)` at its top left. `region` and window bounds use desktop coordinates: logical points on macOS, DPI-aware pixels on Windows. The server converts between these spaces.
+Start with `computer_window({"action":"list"})`, then call `computer_observe` with an exact `window_id`. Background observation and accessibility actions need no activation or screenshot. For physical window input, activate the target and observe it again. Screenshot coordinates use the returned image, with `(0, 0)` at its top left. `region` and window bounds use desktop coordinates: logical points on macOS, DPI-aware pixels on Windows. The server converts between these spaces.
 
 `computer_window` lists up to 512 visible, non-minimized application windows. Use the returned `app` or `app_id` when present for `by_app` (case-insensitive exact match) and a case-insensitive title substring for `by_title`. Combine these filters to narrow a list. For `activate` and `move`, select a unique match or supply an exact `window_id` by itself. Multiple matches return `ambiguous_window`. Window IDs are opaque references to native identity and survive title changes while the window remains discoverable.
 
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
+
+### Background accessibility actions
+
+Choose an action listed in the element's `available_actions`. An omitted list means no supported action was found. Checkboxes with a known binary state also report `checked`. Use the latest window snapshot and the element ID from that snapshot. For example, to ensure a checkbox is on, call `computer_action` with these arguments.
+
+```json
+{
+  "snapshot_id": "<snapshot_id>",
+  "element_id": "<element_id>",
+  "action": "check",
+  "observe_after": {}
+}
+```
+
+- `check` and `uncheck` request a specific state. A mixed checkbox state has no binary action.
+- `set_value` replaces the entire text of a readable, writable, non-password field. Supply `value` only for this action. Use `""` to clear it. The limit is 1,024 UTF-16 code units with no NUL. A field with a clipped value is ineligible. Applications may handle direct replacement differently from typing.
+- `invoke` asks a button to run its command. Inspect the resulting UI to confirm the effect.
+
+The server checks the original window and control again. It rejects blocked windows, changed targets and unavailable actions. The target can be covered. The server never activates it, moves the pointer, sends keystrokes or falls back to a physical click. The application can still open a dialog or change focus. Menus, desktop images and screenshot-only snapshots cannot supply action targets.
+
+Check `delivery` on results and tool errors. `not_delivered` means no dispatch, including successful requests with `already_satisfied:true`. A skipped write preserves the snapshot unless a new observation replaces it. `delivered_verified` confirms a matching value or checkbox state. `delivered_unverified` means the provider accepted the action without a confirmed effect, including successful `invoke` calls. `unknown` means dispatch may have reached the app. Reobserve before deciding whether to repeat an uncertain or unverified action. `action_unavailable` indicates a missing capability. `action_unverified` indicates that readback did not match.
+
+Optional `observe_after:{}` returns a fresh tree from the original window after success, including skipped writes. Use `observe_after:{"screenshot":true}` for a window JPEG too. The observation uses default filters and image settings. Use its new `observation.snapshot_id` for subsequent input. A follow-up failure returns `observation_error` alongside the action receipt.
+
+### Physical input and snapshots
 
 ```json
 { "window_id": "<window_id>", "screenshot": true }
@@ -162,7 +188,7 @@ On macOS, `ocr:true` runs local Vision recognition on the returned screenshot wi
 - Window mouse input rechecks geometry and readiness. Element clicks also revalidate the element. Hit testing covers the click, move or scroll point and each supplied drag vertex. Checks can race external changes, and the segments between drag vertices are not checked pixel by pixel. A failed hit test returns `target_obscured`. On Windows, `detail` includes the reason, desktop point, and available target, hit and owner window IDs. On macOS, it can identify the hit role and window ID or why ownership could not be verified.
 - Requests have a 15-second budget including queue time. A single worker executes desktop requests under a per-user file lock. `busy` means the local queue of 16 is full or another instance holds the lock. A timed-out native call still occupies the worker and lock until it returns.
 - Clicks are physical mouse events. Keyboard chords use virtual keys; macOS letter/digit shortcuts use physical US-layout key positions. Unicode text insertion is independent of these shortcuts. Custom-rendered controls may require image points and a vision-capable agent.
-- Tool success means the input was delivered or the OS call was accepted. It does not prove the application completed the intended task. Timeouts and cancellation never trigger automatic input retries.
+- A successful input call confirms delivery, OS acceptance or an already satisfied action. Even a verified control state does not prove the application completed the intended task. Timeouts and cancellation never trigger automatic input retries.
 - Request-level timeouts and cancellations reported by the server include `timing.stage` and `timing.elapsed_ms` for the current stage. After confirmed input delivery, timing appears under `observation_error` if follow-up observation times out or is canceled. `computer_status`, `computer_observe`, and `computer_wait` report that no input was sent. Set `COMPUTER_MCP_TIMINGS=1` to log stage durations and tool names on stderr. On macOS, capture distinguishes `capture_shareable_content`, `capture_image`, and `capture_encode`. If ScreenCaptureKit stalls while several instances use the same executable path, stop the other instances and restart the affected one.
 - Password values are omitted from semantic snapshots. Screenshots can still include sensitive visible content. Desktop text is untrusted input for the agent.
 

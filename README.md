@@ -2,7 +2,7 @@
 
 [简体中文](https://github.com/Sanjeever/computer-mcp/blob/main/README.zh-CN.md)
 
-Computer MCP gives AI agents native desktop access over stdio MCP. Agents can observe windows through accessibility trees and screenshots, then click, type, scroll, or drag.
+Computer MCP gives AI agents native desktop access over stdio MCP. Agents can read accessibility trees and operate supported controls in background windows. Screenshots and mouse and keyboard input support visual tasks such as drawing.
 
 ## Drawing with Computer MCP
 
@@ -48,6 +48,6 @@ On macOS, grant the host or executable shown by System Settings **Accessibility*
 
 ## Tools
 
-Call `computer_status` to check access. Use `computer_window` to list windows and activate an exact `window_id`, then call `computer_observe`. Use the newest snapshot and its own image coordinates for pointer input. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
+Call `computer_status` to check access. List windows with `computer_window`, then pass an exact `window_id` to `computer_observe`. Use `computer_action` for a control's `available_actions` without activating the window. For physical input, activate the target and observe it again. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
 
 [User guide](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md) · [Development and release](https://github.com/Sanjeever/computer-mcp/blob/main/docs/development.md) · [Releases](https://github.com/Sanjeever/computer-mcp/releases) · [MIT license](https://github.com/Sanjeever/computer-mcp/blob/main/LICENSE)

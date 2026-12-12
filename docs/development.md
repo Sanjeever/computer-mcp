@@ -29,6 +29,10 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 The backend uses one locked OS thread to preserve UIA COM lifetimes. Provider calls can outlive the request deadline, so the worker retains the per-user lock until the native call returns to prevent an overlapping operation. See the [request limits](usage.md#limits-and-behavior).
 
+`computer_action` uses retained AX or UIA elements. A covered window cannot pass screen hit testing, so the backend verifies the element's native window instead. macOS uses AXPress or a writable AXValue. Windows disables UIA AutoSetFocus and uses Invoke, Value and Toggle patterns. Both limit press actions to named controls and exclude labels ending in an ellipsis, a convention for opening dialogs. This cannot predict all application behavior.
+
+The worker publishes uncertain delivery before entering a native mutation and records acceptance before readback. Text and checkbox verification can repeat reads for 250 ms to allow asynchronous updates. Mutations run at most once. A button has no general postcondition, so a successful invoke stays unverified. The [action contract](usage.md#background-accessibility-actions) describes receipts and recovery.
+
 `computer_batch` uses one job and one desktop lock. It plans image-coordinate transforms before the first stroke, consumes the public snapshot at dispatch, and keeps the transform local to the job. Each stroke still has its own target and path checks and mouse button lifetime. The checks can identify changes to window geometry and occlusion. Changes to the brush or canvas inside the window are application state that the caller should confirm between batches.
 
 The batch publishes completed strokes and the current dispatch state before it enters a potentially blocking provider. A timeout response can include those receipts while the worker still holds the desktop lock. Publishing the next stroke as uncertain before the last cancellation check prevents a canceled caller from seeing `not_sent` while dispatch can still proceed.
@@ -50,6 +54,8 @@ Windows follow-up checks the foreground GUI thread's menu state for native menus
 The [server tests](../internal/server/) use a fake backend for desktop-dependent contract checks. The [catalog tests](../internal/i18n/i18n_test.go) check key parity, and the [launcher tests](../src/launcher.test.ts) cover package selection and missing dependencies. Native interaction coverage is maintained with the [macOS desktop](../internal/desktop/integration_darwin_test.go), [macOS server](../internal/server/coordinates_darwin_test.go), [Windows desktop](../internal/desktop/integration_windows_test.go), and [Windows capture](../internal/desktop/capture_windows_test.go) fixtures.
 
 Native UI acceptance should use a dedicated test window in an interactive session. Verify Unicode text, click, keyboard selection, scrolling, dragging, screenshots, focus rejection, and stale references. Repeat at multiple scaling factors and with secondary monitors before claiming those configurations are validated. Do not automate input into personal applications during tests.
+
+`TestNativeBackgroundActions` on macOS and `TestNativeWindowsBackgroundActions` on Windows exercise the four actions with a second fixture window in front. Keep the pointer stationary. The tests check the target's state, foreground focus, pointer position and rejection of a reference from the wrong window. The macOS server fixture also verifies a background replacement and its follow-up snapshot over stdio.
 
 On macOS, use the CI deployment environment and run the fixture packages serially.
 
