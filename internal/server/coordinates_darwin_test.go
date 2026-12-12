@@ -69,6 +69,46 @@ func TestNativeImageCoordinates(t *testing.T) {
 	if target.ID == "" {
 		t.Fatal("dedicated fixture did not become active")
 	}
+	t.Run("stdio background action", func(t *testing.T) {
+		session, id := connectNativeFixture(t, ctx, target)
+		cover := exec.CommandContext(ctx, binary)
+		if err := cover.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = cover.Process.Kill(); _ = cover.Wait() }()
+		coverActive := func() bool {
+			var listed struct{ Windows []desktop.Window }
+			r := batchTestCall(t, session, "computer_window", map[string]any{"action": "list", "by_title": target.Title}, &listed)
+			return !r.IsError && slices.ContainsFunc(listed.Windows, func(w desktop.Window) bool {
+				return w.PID == cover.Process.Pid && w.Active
+			})
+		}
+		for deadline := time.Now().Add(5 * time.Second); !coverActive(); {
+			if time.Now().After(deadline) {
+				t.Fatal("foreground fixture not ready")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		var snap Snapshot
+		r := batchTestCall(t, session, "computer_observe", map[string]any{"window_id": id}, &snap)
+		if r.IsError || snap.Window == nil || snap.Window.Active {
+			t.Fatal("target must be in background")
+		}
+		index := slices.IndexFunc(snap.Elements, func(e desktop.Element) bool {
+			return e.Name == "Fixture input" && slices.Contains(e.AvailableActions, "set_value")
+		})
+		if index < 0 {
+			t.Fatal("missing writable field")
+		}
+		const value = "后台 🌏"
+		args := map[string]any{"snapshot_id": snap.ID, "element_id": snap.Elements[index].ID, "action": "set_value", "value": value, "observe_after": map[string]any{}}
+		var result actionResult
+		r = batchTestCall(t, session, "computer_action", args, &result)
+		if r.IsError || result.Delivery != "delivered_verified" || result.Observation == nil || result.Observation.Window.ID != id ||
+			!slices.ContainsFunc(result.Observation.Elements, func(e desktop.Element) bool { return e.Name == "Fixture input" && e.Value == value }) || !coverActive() {
+			t.Fatalf("background set_value failed, delivery=%s", result.Delivery)
+		}
+	})
 	t.Run("stdio drawing batch", func(t *testing.T) { testNativeDrawingBatch(t, ctx, target) })
 	if t.Failed() {
 		return

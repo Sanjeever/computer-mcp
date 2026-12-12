@@ -14,7 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func testNativeDrawingBatch(t *testing.T, ctx context.Context, fixture desktop.Window) {
+func connectNativeFixture(t *testing.T, ctx context.Context, fixture desktop.Window) (*mcp.ClientSession, string) {
 	t.Helper()
 	binary := filepath.Join(t.TempDir(), "computer-mcp")
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/computer-mcp")
@@ -22,7 +22,7 @@ func testNativeDrawingBatch(t *testing.T, ctx context.Context, fixture desktop.W
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("server build: %v\n%s", err, output)
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "native-drawing-test", Version: "1"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "native-fixture-test", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: exec.CommandContext(ctx, binary)}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -38,10 +38,16 @@ func testNativeDrawingBatch(t *testing.T, ctx context.Context, fixture desktop.W
 		}
 	}
 	if r.IsError || id == "" {
-		t.Fatalf("drawing fixture unavailable: %+v", listed)
+		t.Fatal("fixture unavailable")
 	}
+	return session, id
+}
+
+func testNativeDrawingBatch(t *testing.T, ctx context.Context, fixture desktop.Window) {
+	t.Helper()
+	session, id := connectNativeFixture(t, ctx, fixture)
 	var activated desktop.Window
-	r = batchTestCall(t, session, "computer_window", map[string]any{"action": "activate", "window_id": id}, &activated)
+	r := batchTestCall(t, session, "computer_window", map[string]any{"action": "activate", "window_id": id}, &activated)
 	if r.IsError || activated.ID != id || !activated.Active {
 		t.Fatalf("drawing fixture activation: %+v, content=%+v", activated, r.Content)
 	}

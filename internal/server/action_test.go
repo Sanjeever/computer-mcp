@@ -106,6 +106,27 @@ func TestActionProtocol(t *testing.T) {
 	}
 }
 
+type deniedActionCapture struct{ *actionDesktop }
+
+func (deniedActionCapture) CaptureWindow(context.Context, desktop.Window, desktop.Rect, int) (desktop.Capture, error) {
+	return desktop.Capture{}, desktop.Fail("permission_denied", "Screen Recording")
+}
+
+func TestActionFollowUpFailureKeepsReceipt(t *testing.T) {
+	_, b, _ := setupAction(t, "check")
+	cs, _ := connectBatchTest(t, deniedActionCapture{b})
+	var snap Snapshot
+	batchTestCall(t, cs, "computer_observe", map[string]any{"window_id": "w1"}, &snap)
+	// The write is already verified when the requested window capture fails.
+	args := map[string]any{"snapshot_id": snap.ID, "element_id": "0", "action": "check", "observe_after": map[string]any{"screenshot": true}}
+	var result actionResult
+	r := batchTestCall(t, cs, "computer_action", args, &result)
+	if r.IsError || result.Delivery != "delivered_verified" || result.Observation != nil ||
+		result.ObservationError == nil || result.ObservationError.Code != "permission_denied" || b.dispatches != 1 {
+		t.Fatalf("lost receipt: %+v", result)
+	}
+}
+
 func TestBackgroundActions(t *testing.T) {
 	for _, op := range []string{"invoke", "check", "uncheck", "set_value"} {
 		t.Run(op, func(t *testing.T) {
