@@ -58,12 +58,13 @@ type response struct {
 	timing *stageTiming
 }
 type job struct {
-	ctx           context.Context
-	run           func(context.Context, *state) response
-	result        chan response
-	mouseDelivery atomic.Pointer[mouseObservationResult]
-	batchProgress atomic.Pointer[batchProgress]
-	progress      requestProgress
+	ctx            context.Context
+	run            func(context.Context, *state) response
+	result         chan response
+	mouseDelivery  atomic.Pointer[mouseObservationResult]
+	actionProgress atomic.Pointer[actionResult]
+	batchProgress  atomic.Pointer[batchProgress]
+	progress       requestProgress
 }
 type Engine struct {
 	jobs       chan *job
@@ -73,11 +74,12 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
-	backend       desktop.Backend
-	snapshot      *Snapshot
-	previous      *Snapshot
-	mouseDelivery *atomic.Pointer[mouseObservationResult]
-	batchProgress *atomic.Pointer[batchProgress]
+	backend        desktop.Backend
+	snapshot       *Snapshot
+	previous       *Snapshot
+	mouseDelivery  *atomic.Pointer[mouseObservationResult]
+	actionProgress *atomic.Pointer[actionResult]
+	batchProgress  *atomic.Pointer[batchProgress]
 }
 
 func NewEngine(parent context.Context) *Engine {
@@ -140,9 +142,11 @@ func newEngine(parent context.Context, open func() (desktop.Backend, error)) *En
 					r.err = err
 				} else {
 					s.mouseDelivery = &j.mouseDelivery
+					s.actionProgress = &j.actionProgress
 					s.batchProgress = &j.batchProgress
 					r = j.run(j.ctx, s)
 					s.mouseDelivery = nil
+					s.actionProgress = nil
 					s.batchProgress = nil
 				}
 				if err = lock.Unlock(); err != nil && r.err == nil {
@@ -198,6 +202,14 @@ func (j *job) interrupted(err error) response {
 	// input progress without waiting for the provider.
 	if progress := j.batchProgress.Load(); progress != nil {
 		return progress.interrupted(err)
+	}
+	if progress := j.actionProgress.Load(); progress != nil {
+		result := *progress
+		if result.observing {
+			result.observationErr = err
+			return response{value: result}
+		}
+		return response{value: result, err: err}
 	}
 	if delivered := j.mouseDelivery.Load(); delivered != nil {
 		if delivered.transitionPending {
