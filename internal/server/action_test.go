@@ -78,6 +78,34 @@ func setupAction(t *testing.T, op string) (*state, *actionDesktop, ActionArgs) {
 	return s, b, a
 }
 
+func TestActionProtocol(t *testing.T) {
+	_, b, _ := setupAction(t, "set_value")
+	cs, _ := connectBatchTest(t, b)
+	var snap Snapshot
+	r := batchTestCall(t, cs, "computer_observe", map[string]any{"window_id": "w1"}, &snap)
+	if r.IsError || len(snap.Elements) != 1 || len(snap.Elements[0].AvailableActions) != 1 || snap.Elements[0].AvailableActions[0] != "set_value" {
+		t.Fatal("missing action in MCP observation")
+	}
+	args := map[string]any{"snapshot_id": snap.ID, "element_id": "0", "action": "set_value", "value": "", "observe_after": map[string]any{"screenshot": true}}
+	var result actionResult
+	r = batchTestCall(t, cs, "computer_action", args, &result)
+	if r.IsError || len(r.Content) != 2 || result.Delivery != "delivered_verified" || result.Observation == nil ||
+		result.Observation.Window.ID != "w1" || result.Observation.Elements[0].Value != "" {
+		t.Fatalf("clear result: %+v", result)
+	}
+	var failure toolFailure
+	r = batchTestCall(t, cs, "computer_action", args, &failure)
+	if !r.IsError || failure.Code != "stale_snapshot" || failure.Delivery != "not_delivered" {
+		t.Fatalf("stale result: %+v", failure)
+	}
+	args["snapshot_id"], args["value"] = result.Observation.ID, "replacement"
+	b.dispatchErr = errors.New("native diagnostic")
+	r = batchTestCall(t, cs, "computer_action", args, &failure)
+	if !r.IsError || failure.Delivery != "unknown" || failure.Detail != "native diagnostic" {
+		t.Fatalf("native result: %+v", failure)
+	}
+}
+
 func TestBackgroundActions(t *testing.T) {
 	for _, op := range []string{"invoke", "check", "uncheck", "set_value"} {
 		t.Run(op, func(t *testing.T) {

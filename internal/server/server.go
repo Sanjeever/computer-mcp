@@ -15,6 +15,7 @@ type toolFailure struct {
 	Code            string        `json:"code"`
 	Message         string        `json:"message"`
 	Detail          string        `json:"detail,omitempty"`
+	Delivery        string        `json:"delivery,omitempty"`
 	Timing          *stageTiming  `json:"timing,omitempty"`
 	SuggestedRegion *desktop.Rect `json:"suggested_region,omitempty"`
 }
@@ -24,6 +25,7 @@ func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	register(s, e, c, "computer_status", true, status)
 	register(s, e, c, "computer_window", false, window)
 	register(s, e, c, "computer_observe", true, observe)
+	register(s, e, c, "computer_action", false, action)
 	register(s, e, c, "computer_click", false, click)
 	register(s, e, c, "computer_move", false, move)
 	register(s, e, c, "computer_type", false, typeText)
@@ -45,6 +47,12 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 			p.Description = d
 		}
 	}
+	if name == "computer_action" {
+		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck"}
+		schema.Properties["action"].Description = c.Text("element_action")
+		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
+		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	}
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: c.Text(name), InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly}}, func(ctx context.Context, _ *mcp.CallToolRequest, a A) (*mcp.CallToolResult, any, error) {
 		r := e.call(ctx, name, func(ctx context.Context, s *state) response { return f(ctx, s, a) })
 		batch, isBatch := r.value.(batchResult)
@@ -58,6 +66,12 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 				message = c.Text("target_obscured_windows")
 			}
 			v := toolFailure{Code: code, Message: message, Detail: detail, Timing: r.timing}
+			if name == "computer_action" {
+				v.Delivery = "not_delivered"
+				if receipt, ok := r.value.(actionResult); ok {
+					v.Delivery = receipt.Delivery
+				}
+			}
 			if !isBatch {
 				data, _ := json.Marshal(v)
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}, nil, nil
@@ -65,6 +79,11 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 			batch.Failure = &v
 		}
 		var transitionImage []byte
+		if v, ok := r.value.(actionResult); ok && v.observationErr != nil {
+			code, detail := errorCode(v.observationErr)
+			v.ObservationError = &toolFailure{Code: code, Message: c.Text("action_observation_failed"), Detail: detail, Timing: r.timing}
+			r.value = v
+		}
 		if v, ok := r.value.(mouseObservationResult); ok {
 			if v.err != nil {
 				v.ObservationError = observationFailure(c, v.err, r.timing, v.suggestedRegion)
