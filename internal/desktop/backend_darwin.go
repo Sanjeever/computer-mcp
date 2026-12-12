@@ -80,6 +80,20 @@ func (b *macBackend) Resolve(id string) (Element, error) {
 	err := macCall("resolve", map[string]any{"element_id": id}, &e)
 	return e, err
 }
+func (b *macBackend) ResolveAction(ctx context.Context, w Window, id string) (Element, error) {
+	if err := ctx.Err(); err != nil {
+		return Element{}, err
+	}
+	var e Element
+	err := macCall("resolve", map[string]string{"element_id": id, "window_id": w.ID}, &e)
+	return e, err
+}
+func (b *macBackend) PerformAction(ctx context.Context, id, action, value string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return macCall("action", map[string]string{"element_id": id, "action": action, "value": value}, nil)
+}
 func (b *macBackend) Focus(w Window) (Element, error) {
 	var e Element
 	err := macCall("focus", map[string]any{"window_id": w.ID}, &e)

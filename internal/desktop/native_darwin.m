@@ -111,6 +111,40 @@ static NSString *rowText(AXUIElementRef e, int depth, int *budget) {
     }
     return text([parts componentsJoinedByString:@" · "]);
 }
+static BOOL supportsPress(AXUIElementRef e) {
+    CFArrayRef names = NULL;
+    if (AXUIElementCopyActionNames(e, &names) != kAXErrorSuccess || !names)
+        return NO;
+    BOOL press = [(NSArray *)names containsObject:(id)kAXPressAction];
+    CFRelease(names);
+    return press;
+}
+
+static void addActions(NSMutableDictionary *node, AXUIElementRef e, id value, NSString *subrole) {
+    NSString *role = node[@"role"];
+    BOOL checkbox = [role isEqualToString:(id)kAXCheckBoxRole];
+    if (checkbox && [value isKindOfClass:NSNumber.class] && ([value isEqual:@0] || [value isEqual:@1]))
+        node[@"checked"] = @([value boolValue]);
+    if (![node[@"enabled"] boolValue] || [node[@"password"] boolValue])
+        return;
+    if ([role isEqualToString:(id)kAXTextFieldRole] || [role isEqualToString:(id)kAXTextAreaRole]) {
+        // A clipped prefix cannot establish that a replacement is safe or complete.
+        Boolean writable = false;
+        if ([value isKindOfClass:NSString.class] && [value length] <= 1024 &&
+            AXUIElementIsAttributeSettable(e, kAXValueAttribute, &writable) == kAXErrorSuccess && writable)
+            node[@"available_actions"] = @[@"set_value"];
+        return;
+    }
+    BOOL button = [role isEqualToString:(id)kAXButtonRole] && !subrole.length;
+    if (!button && !(checkbox && node[@"checked"]))
+        return;
+    NSString *name = [node[@"name"] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    // Ellipses conventionally indicate a command that opens a dialog.
+    if (!name.length || [name hasSuffix:@"…"] || [name hasSuffix:@"..."] || !supportsPress(e))
+        return;
+    node[@"available_actions"] = checkbox ? @[@"check", @"uncheck"] : @[@"invoke"];
+}
+
 static NSDictionary *node(AXUIElementRef e, NSString *eid, NSString *parent) {
     NSArray *names = @[
         (id)kAXRoleAttribute, (id)kAXTitleAttribute, (id)kAXDescriptionAttribute,
@@ -155,6 +189,8 @@ static NSDictionary *node(AXUIElementRef e, NSString *eid, NSString *parent) {
     } mutableCopy];
     if (parent.length)
         result[@"parent_id"] = parent;
+    if (eid.length && [v[4] isKindOfClass:NSNumber.class])
+        addActions(result, e, v[3], text(v[6]));
     return [result autorelease];
 }
 static NSDictionary *listWindows(void) {
@@ -544,8 +580,30 @@ static NSDictionary *dispatch(NSString *op, NSDictionary *args) {
         AXUIElementRef e = (AXUIElementRef)elements[args[@"element_id"]];
         if (!e)
             return failure(@"stale_snapshot", @"element");
+        if (args[@"window_id"]) {
+            AXUIElementRef w = windowRef(args[@"window_id"]);
+            id owner = attr(e, kAXWindowAttribute);
+            if (!w || !owner || !CFEqual((CFTypeRef)owner, w))
+                return failure(@"stale_snapshot", @"AXWindow");
+        }
         NSDictionary *n = node(e, args[@"element_id"], @"");
         return n ?: failure(@"stale_snapshot", @"element");
+    }
+    if ([op isEqualToString:@"action"]) {
+        AXUIElementRef e = (AXUIElementRef)elements[args[@"element_id"]];
+        if (!e)
+            return failure(@"stale_snapshot", @"element");
+        NSString *action = args[@"action"];
+        AXError status;
+        if ([action isEqualToString:@"set_value"])
+            status = AXUIElementSetAttributeValue(e, kAXValueAttribute, (CFTypeRef)args[@"value"]);
+        else if ([@[@"invoke", @"check", @"uncheck"] containsObject:action])
+            status = AXUIElementPerformAction(e, kAXPressAction);
+        else
+            return failure(@"unsupported_operation", action);
+        if (status != kAXErrorSuccess)
+            return failure(@"native_error", [NSString stringWithFormat:@"%@ AX error %d", action, status]);
+        return @{};
     }
     if ([op isEqualToString:@"check_point"]) {
         AXUIElementRef w = windowRef(args[@"window_id"]);

@@ -9,10 +9,126 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestNativeBackgroundActions(t *testing.T) {
+	if os.Getenv("COMPUTER_MCP_NATIVE_TEST") != "1" {
+		t.Skip("requires an interactive desktop session")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	b, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	status, err := b.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Accessibility {
+		t.Skip("requires Accessibility")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	binary := filepath.Join(t.TempDir(), "fixture")
+	if out, err := exec.CommandContext(ctx, "clang", "-framework", "Cocoa", "testdata/window.m", "-o", binary).CombinedOutput(); err != nil {
+		t.Fatalf("fixture: %v %s", err, out)
+	}
+	start := func(target bool) Window {
+		t.Helper()
+		app := exec.CommandContext(ctx, binary)
+		if target {
+			app.Env = append(os.Environ(), "COMPUTER_MCP_ACTION_TARGET=1")
+		}
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = app.Process.Kill(); _ = app.Wait() })
+		for range 50 {
+			ws, err := b.Windows()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range ws {
+				if w.PID == app.Process.Pid && w.Active {
+					return w
+				}
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("fixture did not become active")
+		return Window{}
+	}
+	target, cover := start(true), start(false)
+	actions := b.(ActionBackend)
+	for _, step := range []struct{ name, action, value string }{
+		{"Fixture input", "set_value", "你好 🌏"},
+		{"Fixture checkbox", "check", ""},
+		{"Fixture checkbox", "uncheck", ""},
+		{"Fixture submit", "invoke", ""},
+	} {
+		nodes, _, err := b.Observe(ctx, target, ObserveOptions{Limit: 100, MaxDepth: 64})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id, field string
+		for _, n := range nodes {
+			if n.Name == step.name && slices.Contains(n.AvailableActions, step.action) {
+				id = n.ID
+			}
+			if n.Name == "Fixture input" {
+				field = n.ID
+			}
+		}
+		if id == "" {
+			t.Fatalf("missing %s for %s", step.action, step.name)
+		}
+		if _, err := actions.ResolveAction(ctx, cover, id); err == nil {
+			t.Fatal("accepted another fixture's element")
+		}
+		if _, err := actions.ResolveAction(ctx, target, id); err != nil {
+			t.Fatal(err)
+		}
+		if err := actions.PerformAction(ctx, id, step.action, step.value); err != nil {
+			t.Fatalf("%s: %v", step.action, err)
+		}
+		if step.action == "invoke" {
+			id, step.value = field, "submitted"
+		}
+		var matched bool
+		for range 20 {
+			n, err := actions.ResolveAction(ctx, target, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if step.value != "" {
+				matched = n.Value == step.value
+			} else {
+				matched = n.Checked != nil && *n.Checked == (step.action == "check")
+			}
+			if matched {
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		if !matched {
+			t.Fatalf("%s did not produce expected fixture state or pointer moved", step.action)
+		}
+		ws, err := b.Windows()
+		if err != nil || !slices.ContainsFunc(ws, func(w Window) bool { return w.ID == cover.ID && w.Active }) {
+			t.Fatalf("%s changed foreground window: %v", step.action, err)
+		}
+		focus, err := b.Focus(cover)
+		if err != nil || !focus.Focused || focus.Name != "Fixture input" || focus.Value != "" {
+			t.Fatalf("%s disturbed foreground edit: %v", step.action, err)
+		}
+	}
+}
 
 func TestNativeFixture(t *testing.T) {
 	if os.Getenv("COMPUTER_MCP_NATIVE_TEST") != "1" {

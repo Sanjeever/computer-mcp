@@ -74,6 +74,7 @@
 @property(retain) NSWindow *cover;
 @property(retain) NSWindow *editorWindow;
 @property(retain) NSPanel *palette;
+@property NSPoint initialPointer;
 @end
 @implementation Fixture
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -101,6 +102,12 @@
                                           action:@selector(submit:)];
     button.frame = NSMakeRect(40, 100, 200, 40);
     [self.window.contentView addSubview:button];
+    if (getenv("COMPUTER_MCP_ACTION_TARGET")) {
+        NSButton *box = [NSButton checkboxWithTitle:@"Fixture checkbox" target:nil action:nil];
+        box.frame = NSMakeRect(40, 235, 200, 30);
+        [self.window.contentView addSubview:box];
+        self.initialPointer = NSEvent.mouseLocation;
+    }
     NSButton *cover = [NSButton buttonWithTitle:@"Fixture cover" target:self action:@selector(showCover:)];
     cover.frame = NSMakeRect(300, 100, 200, 40);
     [self.window.contentView addSubview:cover];
@@ -135,6 +142,8 @@
 }
 - (void)submit:(id)sender {
     self.field.stringValue = @"submitted";
+    if (getenv("COMPUTER_MCP_ACTION_TARGET") && !NSEqualPoints(self.initialPointer, NSEvent.mouseLocation))
+        self.field.stringValue = @"pointer moved";
     self.window.title = @"Computer MCP Native Fixture Updated";
 }
 - (void)showPalette:(id)sender {
