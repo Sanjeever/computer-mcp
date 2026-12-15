@@ -22,27 +22,30 @@ import (
 const snapshotLifetime = 60 * time.Second
 
 type Snapshot struct {
-	Capabilities      *observationCapabilities `json:"capabilities,omitempty"`
-	ID                string                   `json:"snapshot_id"`
-	Window            *desktop.Window          `json:"window,omitempty"`
-	Displays          []desktop.Display        `json:"displays,omitempty"`
-	Elements          []desktop.Element        `json:"elements"`
-	Focused           *desktop.ControlSummary  `json:"focused,omitempty"`
-	FocusError        string                   `json:"focus_error,omitempty"`
-	Truncated         bool                     `json:"truncated"`
-	TruncationReasons []string                 `json:"truncation_reasons,omitempty"`
-	Region            desktop.Rect             `json:"region"`
-	ImageWidth        int                      `json:"image_width,omitempty"`
-	ImageHeight       int                      `json:"image_height,omitempty"`
-	ScreenshotOnly    bool                     `json:"screenshot_only,omitempty"`
-	Created           time.Time                `json:"created_at"`
-	ExpiresAt         time.Time                `json:"expires_at"`
-	Scope             desktop.ObserveOptions   `json:"-"`
-	CaptureMode       string                   `json:"capture_mode,omitempty"`
-	OCR               []desktop.RecognizedText `json:"ocr,omitempty"`
-	OCRTruncated      bool                     `json:"ocr_truncated,omitempty"`
-	OCRRequested      bool                     `json:"-"`
-	maxWidth          int
+	Popups              []popupSummary           `json:"popups,omitempty"`
+	PopupsTruncated     bool                     `json:"popups_truncated,omitempty"`
+	RecommendedWindowID string                   `json:"recommended_window_id,omitempty"`
+	Capabilities        *observationCapabilities `json:"capabilities,omitempty"`
+	ID                  string                   `json:"snapshot_id"`
+	Window              *desktop.Window          `json:"window,omitempty"`
+	Displays            []desktop.Display        `json:"displays,omitempty"`
+	Elements            []desktop.Element        `json:"elements"`
+	Focused             *desktop.ControlSummary  `json:"focused,omitempty"`
+	FocusError          string                   `json:"focus_error,omitempty"`
+	Truncated           bool                     `json:"truncated"`
+	TruncationReasons   []string                 `json:"truncation_reasons,omitempty"`
+	Region              desktop.Rect             `json:"region"`
+	ImageWidth          int                      `json:"image_width,omitempty"`
+	ImageHeight         int                      `json:"image_height,omitempty"`
+	ScreenshotOnly      bool                     `json:"screenshot_only,omitempty"`
+	Created             time.Time                `json:"created_at"`
+	ExpiresAt           time.Time                `json:"expires_at"`
+	Scope               desktop.ObserveOptions   `json:"-"`
+	CaptureMode         string                   `json:"capture_mode,omitempty"`
+	OCR                 []desktop.RecognizedText `json:"ocr,omitempty"`
+	OCRTruncated        bool                     `json:"ocr_truncated,omitempty"`
+	OCRRequested        bool                     `json:"-"`
+	maxWidth            int
 }
 
 func (s *Snapshot) stamp() {
@@ -331,6 +334,8 @@ type WindowArgs struct {
 	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
+	InteractiveOnly bool          `json:"interactive_only,omitempty"`
+	VisibleOnly     bool          `json:"visible_only,omitempty"`
 	Desktop         bool          `json:"desktop,omitempty"`
 	WindowID        string        `json:"window_id,omitempty"`
 	Screenshot      bool          `json:"screenshot,omitempty"`
@@ -525,6 +530,9 @@ func observe(ctx context.Context, s *state, a ObserveArgs) response {
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {
+	if (a.VisibleOnly || a.InteractiveOnly) && (runtime.GOOS != "windows" || a.Desktop || a.ScreenshotOnly) {
+		return invalid("visible_only and interactive_only require a Windows window tree")
+	}
 	if a.AutomationID != "" {
 		if runtime.GOOS != "windows" {
 			return response{err: desktop.Fail("unsupported_operation", "automation_id")}
@@ -702,6 +710,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		}
 	}
 	options := desktop.ObserveOptions{Limit: a.MaxElements, RootID: a.RootID, Region: a.Region, Text: a.Text, Role: a.Role, AutomationID: a.AutomationID, Compact: a.Compact, MaxDepth: a.MaxDepth}
+	options.VisibleOnly, options.InteractiveOnly = a.VisibleOnly, a.InteractiveOnly
 	if a.SinceSnapshotID != "" && (s.previous.Window == nil || s.previous.Window.ID != w.ID || !sameScope(s.previous.Scope, options) || s.previous.OCRRequested != a.OCR) {
 		return invalid("diff requires the same window and observation filters")
 	}
@@ -739,6 +748,13 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	}
 	if !a.ScreenshotOnly && !w.Menu {
 		snap.Capabilities = describeCapabilities(snap)
+	}
+	if observer, ok := s.backend.(desktop.PopupObserver); ok && !w.Menu {
+		popups, err := observer.OwnedPopups(w)
+		if err != nil {
+			return response{err: err}
+		}
+		snap.describePopups(popups)
 	}
 	var data []byte
 	if a.Screenshot {

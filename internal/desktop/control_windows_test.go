@@ -6,6 +6,15 @@ import (
 )
 
 func TestAutomationFilter(t *testing.T) {
+	o := ObserveOptions{InteractiveOnly: true, VisibleOnly: true}
+	target := Element{AvailableActions: []string{"invoke"}}
+	if !o.Includes(target) || o.Includes(Element{}) {
+		t.Fatal("action filter")
+	}
+	target.Offscreen = true
+	if o.Includes(target) {
+		t.Fatal("offscreen action included")
+	}
 	e := Element{AutomationID: "Save"}
 	if !(ObserveOptions{AutomationID: "Save"}).Includes(e) || (ObserveOptions{AutomationID: "save"}).Includes(e) {
 		t.Fatal("automation id must be exact")

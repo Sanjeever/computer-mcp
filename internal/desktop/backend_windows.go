@@ -28,6 +28,7 @@ type winBackend struct {
 	automation        *w.IUIAutomation
 	walker            *w.IUIAutomationTreeWalker
 	cache             *w.IUIAutomationCacheRequest
+	idCache           *w.IUIAutomationCacheRequest
 	elements          map[string]*w.IUIAutomationElement
 	logUIADiagnostics bool
 }
@@ -67,7 +68,7 @@ func New() (Backend, error) {
 	}
 	for _, property := range []w.UIA_PROPERTY_ID{
 		w.UIA_NamePropertyId, w.UIA_LocalizedControlTypePropertyId, w.UIA_BoundingRectanglePropertyId,
-		w.UIA_AutomationIdPropertyId, w.UIA_FrameworkIdPropertyId,
+		w.UIA_AutomationIdPropertyId, w.UIA_FrameworkIdPropertyId, w.UIA_IsOffscreenPropertyId,
 		w.UIA_IsEnabledPropertyId, w.UIA_HasKeyboardFocusPropertyId, w.UIA_IsPasswordPropertyId,
 		w.UIA_ValueValuePropertyId, w.UIA_NativeWindowHandlePropertyId, w.UIA_ControlTypePropertyId,
 		w.UIA_IsInvokePatternAvailablePropertyId, w.UIA_IsExpandCollapsePatternAvailablePropertyId,
@@ -84,6 +85,12 @@ func New() (Backend, error) {
 	if err = hr(b.cache.Put_TreeScope(w.TreeScope_Element)); err != nil {
 		return fail(err)
 	}
+	if err = hr(b.automation.CreateCacheRequest(&b.idCache)); err != nil {
+		return fail(err)
+	}
+	if err = hr(b.idCache.AddProperty(w.UIA_AutomationIdPropertyId)); err != nil {
+		return fail(err)
+	}
 	return b, nil
 }
 func (b *winBackend) clear() {
@@ -94,6 +101,9 @@ func (b *winBackend) clear() {
 }
 func (b *winBackend) Close() {
 	b.clear()
+	if b.idCache != nil {
+		b.idCache.Release()
+	}
 	if b.cache != nil {
 		b.cache.Release()
 	}
@@ -156,6 +166,8 @@ func winRect(r w.RECT) Rect {
 }
 
 type windowEnumeration struct {
+	owner            w.HWND
+	allowUntitled    bool
 	includeMinimized bool
 	self             windowsAccess
 	access           map[uint32]windowsAccess
@@ -171,6 +183,10 @@ var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr
 })
 
 func (result *windowEnumeration) collect(h w.HWND) uintptr {
+	owner, _ := w.GetWindow(h, w.GW_OWNER)
+	if result.owner != 0 && owner != result.owner {
+		return 1
+	}
 	minimized := w.IsIconic(h) != 0
 	if w.IsWindowVisible(h) == 0 || minimized && !result.includeMinimized {
 		return 1
@@ -181,7 +197,7 @@ func (result *windowEnumeration) collect(h w.HWND) uintptr {
 	}
 	buf := make([]uint16, 1024)
 	n, _ := w.GetWindowTextW(h, &buf[0], int32(len(buf)))
-	if n == 0 {
+	if n == 0 && (!result.allowUntitled || owner == 0) {
 		return 1
 	}
 	id, pid, process := identifyWindow(h)
@@ -211,11 +227,14 @@ func (result *windowEnumeration) collect(h w.HWND) uintptr {
 	window.ProcessAccess = access.ProcessAccess
 	window.InputRestriction = result.self.restriction(access)
 	window.Cloaked = windowCloaked(h)
-	if owner, _ := w.GetWindow(h, w.GW_OWNER); owner != 0 {
+	if owner != 0 {
 		var ownerPID uint32
 		if w.GetWindowThreadProcessId(owner, &ownerPID) != 0 && ownerPID == pid {
 			window.OwnerID = windowID(owner)
 		}
+	}
+	if n == 0 && (window.OwnerID == "" || window.ClassName == "#32768") {
+		return 1
 	}
 	if w.IsWindowEnabled(h) == 0 {
 		popup := w.GetLastActivePopup(h)
@@ -243,6 +262,7 @@ func (b *winBackend) LookupWindow(id string, includeMinimized bool) (Window, err
 		return Window{}, Fail("window_not_found", id)
 	}
 	r := newWindowEnumeration(includeMinimized)
+	r.allowUntitled = true
 	r.collect(h)
 	if len(r.windows) != 1 || r.windows[0].ID != id {
 		return Window{}, Fail("window_not_found", id)
@@ -254,9 +274,21 @@ func (b *winBackend) Windows() ([]Window, error) {
 	return b.ListWindows(false)
 }
 func (b *winBackend) ListWindows(includeMinimized bool) ([]Window, error) {
+	return enumerateWindows(newWindowEnumeration(includeMinimized))
+}
+func (b *winBackend) OwnedPopups(target Window) ([]Window, error) {
+	h, err := hwnd(target.ID)
+	if err != nil {
+		return nil, err
+	}
+	r := newWindowEnumeration(false)
+	r.owner = h
+	r.allowUntitled = true
+	return enumerateWindows(r)
+}
+func enumerateWindows(result *windowEnumeration) ([]Window, error) {
 	enumerationMu.Lock()
 	defer enumerationMu.Unlock()
-	result := newWindowEnumeration(includeMinimized)
 	activeEnumeration = result
 	defer func() { activeEnumeration = nil }()
 	ok, err := w.EnumWindows(windowCallback, 0)
@@ -363,6 +395,7 @@ func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveO
 	n.Enabled = enabled != 0
 	n.Focused = focused != 0
 	n.Password = password != 0
+	n.Offscreen = cachedBool(e, w.UIA_IsOffscreenPropertyId, true)
 	if !n.Password {
 		var v w.VARIANT
 		readable := false
@@ -470,6 +503,10 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 		return true
 	}
 	var visit func(*w.IUIAutomationElement, string, int)
+	cache := b.cache
+	if options.AutomationID != "" {
+		cache = b.idCache
+	}
 	visit = func(e *w.IUIAutomationElement, parent string, depth int) {
 		scanned++
 		id, err := runtimeID(e)
@@ -481,23 +518,42 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			return
 		}
 		visited[id] = true
-		n, err := filteredNode(e, id, parent, options)
-		if err != nil {
-			providerError("cached_properties", err)
-		} else if options.Includes(n) {
-			if depth == 0 {
-				var framework w.BSTR
-				if e.Get_CachedFrameworkId(&framework) >= 0 {
-					n.Framework = w.BstrToStrAndFree(framework)
-				}
+		// 精确 ID 查询保留遍历预算。未命中节点无需读取全部属性。
+		node := e
+		match := true
+		if options.AutomationID != "" && depth > 0 {
+			var aid w.BSTR
+			if err := hr(e.Get_CachedAutomationId(&aid)); err != nil {
+				providerError("automation_id", err)
+				match = false
+			} else if w.BstrToStrAndFree(aid) != options.AutomationID {
+				match = false
+			} else if err := hr(e.BuildUpdatedCache(b.cache, &node)); err != nil {
+				providerError("refresh", err)
+				match = false
+			} else {
+				defer node.Release()
 			}
-			e.AddRef()
-			b.elements[id] = e
-			out = append(out, n)
-			parent = id
+		}
+		if match {
+			n, err := filteredNode(node, id, parent, options)
+			if err != nil {
+				providerError("cached_properties", err)
+			} else if options.Includes(n) {
+				if depth == 0 {
+					var framework w.BSTR
+					if e.Get_CachedFrameworkId(&framework) >= 0 {
+						n.Framework = w.BstrToStrAndFree(framework)
+					}
+				}
+				node.AddRef()
+				b.elements[id] = node
+				out = append(out, n)
+				parent = id
+			}
 		}
 		var child *w.IUIAutomationElement
-		if err := hr(b.walker.GetFirstChildElementBuildCache(e, b.cache, &child)); err != nil {
+		if err := hr(b.walker.GetFirstChildElementBuildCache(e, cache, &child)); err != nil {
 			providerError("first_child", err)
 			return
 		}
@@ -513,7 +569,7 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			}
 			visit(child, parent, depth+1)
 			var next *w.IUIAutomationElement
-			code := b.walker.GetNextSiblingElementBuildCache(child, b.cache, &next)
+			code := b.walker.GetNextSiblingElementBuildCache(child, cache, &next)
 			child.Release()
 			if err := hr(code); err != nil {
 				providerError("next_sibling", err)

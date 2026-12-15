@@ -33,14 +33,16 @@ func (r Rect) Intersects(other Rect) bool {
 }
 
 type ObserveOptions struct {
-	Limit        int    `json:"limit"`
-	RootID       string `json:"root_id,omitempty"`
-	Region       *Rect  `json:"region,omitempty"`
-	Text         string `json:"text,omitempty"`
-	Role         string `json:"role,omitempty"`
-	AutomationID string `json:"automation_id,omitempty"`
-	Compact      bool   `json:"compact,omitempty"`
-	MaxDepth     int    `json:"max_depth"`
+	Limit           int    `json:"limit"`
+	RootID          string `json:"root_id,omitempty"`
+	Region          *Rect  `json:"region,omitempty"`
+	Text            string `json:"text,omitempty"`
+	Role            string `json:"role,omitempty"`
+	AutomationID    string `json:"automation_id,omitempty"`
+	Compact         bool   `json:"compact,omitempty"`
+	InteractiveOnly bool   `json:"interactive_only,omitempty"`
+	VisibleOnly     bool   `json:"visible_only,omitempty"`
+	MaxDepth        int    `json:"max_depth"`
 }
 
 type Truncation uint8
@@ -74,6 +76,9 @@ func (t Truncation) Reasons() []string {
 }
 
 func (o ObserveOptions) Includes(e Element) bool {
+	if o.InteractiveOnly && len(e.AvailableActions) == 0 || o.VisibleOnly && e.Offscreen {
+		return false
+	}
 	if o.AutomationID != "" && o.AutomationID != e.AutomationID {
 		return false
 	}
@@ -129,6 +134,10 @@ type WindowManager interface {
 	LookupWindow(id string, includeMinimized bool) (Window, error)
 	ListWindows(includeMinimized bool) ([]Window, error)
 }
+
+type PopupObserver interface {
+	OwnedPopups(Window) ([]Window, error)
+}
 type Element struct {
 	ID               string   `json:"element_id"`
 	Parent           string   `json:"parent_id,omitempty"`
@@ -136,6 +145,7 @@ type Element struct {
 	ControlType      string   `json:"control_type,omitempty"`
 	AutomationID     string   `json:"automation_id,omitempty"`
 	Framework        string   `json:"-"`
+	Offscreen        bool     `json:"offscreen,omitempty"`
 	Name             string   `json:"name,omitempty"`
 	Value            string   `json:"value,omitempty"`
 	Bounds           Rect     `json:"bounds"`

@@ -89,6 +89,8 @@ macOS floating tool panels are listed as separate windows. Observe and interact 
 
 Window trees include `capabilities` with a count of actionable elements, an optional framework and a recommended method when known. `partial:true` marks a filtered, depth-limited or truncated sample. A diff summarizes the current bounded observation. On Windows use `automation_id` for a case-sensitive exact UIA filter (up to 512 bytes). IDs can repeat. Use the returned `element_id` to act.
 
+Windows reports `class_name` and uses it and UIA framework hints to suggest `app_kind` and `preferred_pointer_mode`. Treat `background_input:"limited"` as a compatibility hint. Prefer advertised actions. `interactive_only:true` selects actionable controls and `visible_only:true` excludes UIA offscreen elements. Neither proves a clear physical click path. Window observations include up to eight same-process owned `popups`, `popups_truncated` on overflow and a `recommended_window_id` for a verified modal blocker. Observe it separately.
+
 On Windows, `role` matches either the localized native role or the stable `control_type` (e.g. `button`, `check_box`, `combo_box`, `list_item`). Compact filtering uses the stable type across UI languages.
 
 On Windows, pass `snapshot_id` and `element_id` to `computer_read` for current document, label or field text. It preserves the snapshot and excludes password controls. `source` identifies `text_pattern`, `win32`, `value` or `name`. `offset` counts Unicode code points from zero. `max_chars` defaults to 4,000 (1–16,000). Continue at `next_offset` when present. At the 65,536-character boundary, `truncated:true` can have no continuation. Content can change between reads.

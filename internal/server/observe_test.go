@@ -8,6 +8,34 @@ import (
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
 
+func TestWindowsStrategiesAndPopups(t *testing.T) {
+	for _, tt := range []struct{ class, fw, kind, mode string }{
+		{"Chrome_WidgetWin_1", "Win32", "chromium", "foreground"},
+		{"TkTopLevel", "", "tk", "foreground"},
+		{"WindowsForms10.Window.8.app", "Win32", "winforms", "background"},
+		{"", "WPF", "wpf", "foreground"},
+		{"Qt6QWindowIcon", "", "qt", "foreground"},
+		{"", "XAML", "xaml", "foreground"},
+		{"Unknown", "", "", ""},
+	} {
+		if k, m := pointerStrategy(tt.class, tt.fw); k != tt.kind || m != tt.mode {
+			t.Errorf("%+v: %s %s", tt, k, m)
+		}
+	}
+	s := Snapshot{Window: &desktop.Window{ID: "main", PID: 42, BlockedBy: "dialog"}}
+	s.describePopups([]desktop.Window{{OwnerID: "main", PID: 9, ID: "alien"}, {OwnerID: "other", PID: 42, ID: "unrelated"}})
+	if len(s.Popups) != 0 {
+		t.Fatal(s.Popups)
+	}
+	for range 8 {
+		s.describePopups([]desktop.Window{{OwnerID: "main", PID: 42, ID: "child"}})
+	}
+	s.describePopups([]desktop.Window{{OwnerID: "main", PID: 42, ID: "dialog"}})
+	if len(s.Popups) != 8 || !s.PopupsTruncated || !s.Popups[7].Modal || s.RecommendedWindowID != "dialog" {
+		t.Fatal(s)
+	}
+}
+
 func TestCapabilityHints(t *testing.T) {
 	snap := &Snapshot{Window: &desktop.Window{}, Scope: desktop.ObserveOptions{MaxDepth: 64}}
 	if describeCapabilities(snap).Method != "screenshot" {

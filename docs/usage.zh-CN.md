@@ -95,6 +95,8 @@ macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window
 
 窗口控件树中的 `capabilities` 提供可操作元素数、可获取的框架名和建议方式。`partial:true` 表示筛选、深度限制或截断后的样本。差异观察的摘要基于当前完整的有界结果。Windows 可用 `automation_id` 区分大小写精确筛选 UIA 控件（最多 512 字节）。该值可能重复，操作仍使用返回的 `element_id`。
 
+Windows 返回 `class_name`，结合 UIA 框架推断 `app_kind` 和 `preferred_pointer_mode`。`background_input:"limited"` 是兼容性提示。优先使用控件列出的动作。`interactive_only:true` 筛选可操作控件，`visible_only:true` 排除 UIA 标记为屏幕外的元素，两者均无法确认物理点击路径无遮挡。窗口观察返回最多八个同进程直属弹窗 `popups`，超出时标记 `popups_truncated`。核实模态阻塞窗口后，使用 `recommended_window_id` 单独观察该窗口。
+
 Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_type`（如 `button`、`check_box`、`combo_box`、`list_item`）。精简模式按稳定类型过滤，适用于不同界面语言。
 
 Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文档、标签或字段的当前文本。读取保留快照，排除密码控件。`source` 标明 `text_pattern`、`win32`、`value` 或 `name`。`offset` 从零开始按 Unicode 码点计数。`max_chars` 默认 4000，范围 1～16000。返回 `next_offset` 时可继续读取。达到 65536 字符上限时即使 `truncated:true` 也不再提供下一页。两次读取间内容可能变化。
