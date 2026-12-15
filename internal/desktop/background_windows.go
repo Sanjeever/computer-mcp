@@ -74,7 +74,7 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		if err != nil {
 			return nil, err
 		}
-		if now.Password || !now.Enabled || now.ControlType != old.ControlType || now.Bounds != old.Bounds || now.Name != old.Name || now.Value != old.Value {
+		if now.Password || !now.Enabled || now.ControlType != old.ControlType || now.AutomationID != old.AutomationID || now.Bounds != old.Bounds || now.Name != old.Name || now.Value != old.Value {
 			return nil, Fail("stale_snapshot", old.ID)
 		}
 		e := b.elements[old.ID]
@@ -109,6 +109,9 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		send := func(msg uint32, param w.WPARAM, lp w.LPARAM) error {
 			if err := ctx.Err(); err != nil {
 				return err
+			}
+			if w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
+				return Fail("stale_snapshot", "message recipient changed")
 			}
 			_, err := sendControlMessage(h, msg, param, lp)
 			return err

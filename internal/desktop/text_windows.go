@@ -29,7 +29,7 @@ func (b *winBackend) ReadText(ctx context.Context, target Window, old Element, l
 	if err != nil {
 		return "", "", err
 	}
-	if now.Password || now.ControlType != old.ControlType || now.Role != old.Role || now.Bounds != old.Bounds {
+	if now.Password || now.ControlType != old.ControlType || now.Role != old.Role || old.AutomationID != "" && now.AutomationID != old.AutomationID || now.Bounds != old.Bounds {
 		return "", "", Fail("stale_snapshot", old.ID)
 	}
 	e := b.elements[old.ID]

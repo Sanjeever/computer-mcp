@@ -157,7 +157,7 @@ func runAction(ctx context.Context, s *state, a ActionArgs, snap *Snapshot, publ
 	result := actionResult{Delivery: "not_delivered", AlreadySatisfied: a.satisfied(now)}
 	if !result.AlreadySatisfied {
 		// Do not overwrite edits made since observation or toggle an unknown state.
-		if a.Value != nil && old.Value != now.Value ||
+		if a.satisfied(old) || a.Value != nil && old.Value != now.Value ||
 			(a.Action == "check" || a.Action == "uncheck") && (old.Checked == nil || now.Checked == nil || *old.Checked != *now.Checked) {
 			return response{err: desktop.Fail("stale_snapshot", old.ID)}
 		}

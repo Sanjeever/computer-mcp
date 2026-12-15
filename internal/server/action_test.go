@@ -94,6 +94,16 @@ func setupAction(t *testing.T, op string) (*state, *actionDesktop, ActionArgs) {
 	return s, b, a
 }
 
+func TestSelectionChangedAfterObservation(t *testing.T) {
+	s, b, a := setupAction(t, "select")
+	selected := true
+	s.snapshot.Elements[0].Selected = &selected
+	requireCode(t, action(t.Context(), s, a), "stale_snapshot")
+	if b.dispatches != 0 {
+		t.Fatal("overwrote a new selection")
+	}
+}
+
 func TestSelectCombo(t *testing.T) {
 	s, b, a := setupAction(t, "select")
 	b.nodes[0].ControlType = "combo_box"
