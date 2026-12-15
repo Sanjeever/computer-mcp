@@ -56,6 +56,8 @@ Windows 客户端若无法直接启动 `npx.cmd`，可设置 `"command": "cmd"`�
 
 ## 权限
 
+Windows 原生 stdio 服务沿用启动进程权限。确需管理员权限时，可由用户在隔离环境中手动授权可信的 MCP 宿主以管理员身份运行，将启动命令指向已验证的本地原生文件绝对路径。检查 `computer_status.elevated`，任务完成后关闭该会话。宿主内所有工具都可能继承管理员权限。服务不会申请提权或安装高权限服务。
+
 Windows 状态和窗口记录返回进程完整性等级 `integrity_level`，可查询时附带提权状态 `elevated`。窗口返回 `input_restriction:"higher_integrity"` 时可能拒绝输入，等级无法读取时返回 `unknown`。未标注限制也无法保证输入成功。`cloaked:true` 表示 DWM 隐藏了窗口，画面可能过时。缺少 `cloaked` 表示状态未知。
 
 macOS 在“系统设置 → 隐私与安全性”中为系统显示的宿主或可执行程序授予**辅助功能**和**屏幕录制**权限。修改权限后重启 MCP。`computer_status` 检查权限，不弹出授权窗口。终端与 Agent 客户端的权限归属可能不同，应验证实际启动路径。升级后可能需要重新授权。[发布签名说明](development.zh-CN.md#发布)
@@ -64,22 +66,22 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ## 工具
 
-| 工具               | 用途                               |
-| ------------------ | ---------------------------------- |
-| `computer_status`  | 平台、权限或能力检查、显示器坐标   |
-| `computer_window`  | 列出、激活、移动和调整窗口         |
-| `computer_observe` | 有界无障碍树及可选 JPEG 截图       |
-| `computer_read`    | 分段读取 Windows 控件文本          |
-| `computer_background` | 显式发送 Windows 窗口消息 |
-| `computer_action`  | 后台操作按钮、文本框和复选框       |
-| `computer_click`   | 点击快照元素或图片坐标             |
-| `computer_move`    | 移动鼠标到图片坐标，可选悬停       |
-| `computer_type`    | 在当前焦点插入 Unicode 文本        |
-| `computer_key`     | 发送一组组合键                     |
-| `computer_scroll`  | 在快照图片坐标处滚动               |
-| `computer_drag`    | 在快照图片坐标中直线或连续路径拖动 |
-| `computer_batch`   | 批量操作控件或连续绘制多笔         |
-| `computer_wait`    | 等待窗口或无障碍文本匹配           |
+| 工具                  | 用途                               |
+| --------------------- | ---------------------------------- |
+| `computer_status`     | 平台、权限或能力检查、显示器坐标   |
+| `computer_window`     | 列出、激活、移动和调整窗口         |
+| `computer_observe`    | 有界无障碍树及可选 JPEG 截图       |
+| `computer_read`       | 分段读取 Windows 控件文本          |
+| `computer_background` | 显式发送 Windows 窗口消息          |
+| `computer_action`     | 后台操作按钮、文本框和复选框       |
+| `computer_click`      | 点击快照元素或图片坐标             |
+| `computer_move`       | 移动鼠标到图片坐标，可选悬停       |
+| `computer_type`       | 在当前焦点插入 Unicode 文本        |
+| `computer_key`        | 发送一组组合键                     |
+| `computer_scroll`     | 在快照图片坐标处滚动               |
+| `computer_drag`       | 在快照图片坐标中直线或连续路径拖动 |
+| `computer_batch`      | 批量操作控件或连续绘制多笔         |
+| `computer_wait`       | 等待窗口或无障碍文本匹配           |
 
 先调用 `computer_window({"action":"list"})`，再将准确的 `window_id` 传给 `computer_observe`。后台观察与无障碍动作无需激活窗口或截图。需要向窗口发送物理输入时，先激活目标再重新观察。截图坐标相对于返回图片，左上角为 `(0, 0)`。`region` 和窗口边界使用桌面坐标，macOS 为逻辑点，Windows 为 DPI 感知像素，由服务完成转换。
 
@@ -87,21 +89,15 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
 
-### 后台无障碍动作
+### 控件筛选与文本读取
 
 窗口控件树中的 `capabilities` 提供可操作元素数、可获取的框架名和建议方式。`partial:true` 表示筛选、深度限制或截断后的样本。差异观察的摘要基于当前完整的有界结果。Windows 可用 `automation_id` 区分大小写精确筛选 UIA 控件（最多 512 字节）。该值可能重复，操作仍使用返回的 `element_id`。
 
-Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左键单击）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`type` 需要可写原生 Edit 或 RichEdit 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表框发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
+Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_type`（如 `button`、`check_box`、`combo_box`、`list_item`）。精简模式按稳定类型过滤，适用于不同界面语言。
 
 Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文档、标签或字段的当前文本。读取保留快照，排除密码控件。`source` 标明 `text_pattern`、`win32`、`value` 或 `name`。`offset` 从零开始按 Unicode 码点计数。`max_chars` 默认 4000，范围 1～16000。返回 `next_offset` 时可继续读取。达到 65536 字符上限时即使 `truncated:true` 也不再提供下一页。两次读取间内容可能变化。
 
-使用窗口控件树调用 `computer_batch` 可执行 1～8 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。`invoke` 或 `legacy_invoke` 须放最后。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
-
-Windows 在支持的列表项、选项卡、树项和单选按钮上提供 `select`。直接选择项目，无需传值，可能替换已有选择。支持的树项和组合框提供 `expand` 和 `collapse`。这些操作回读 `selected` 或 `expanded`。提供 `legacy_invoke` 的按钮使用 MSAA 默认动作，返回 `delivered_unverified`。展开列表可能改变焦点。
-
-Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应用对通知与物理点击的响应可能不同。
-
-Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_type`（如 `button`、`check_box`、`combo_box`、`list_item`）。精简模式按稳定类型过滤，适用于不同界面语言。
+### 后台无障碍动作
 
 从控件的 `available_actions` 中选择动作。未返回该字段表示没有发现受支持的动作。复选框状态明确时还会返回 `checked`。使用最新窗口快照及其中的元素 ID。例如，要确保复选框已勾选，可用以下参数调用 `computer_action`。
 
@@ -121,9 +117,21 @@ Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_
 
 服务会重新检查原窗口和控件，拒绝受模态窗口阻挡、目标已变化或动作不可用的请求。目标可以被其他窗口遮挡。服务不会激活窗口、移动鼠标、发送按键或回退到物理点击。应用自身仍可能弹出对话框或改变焦点。菜单快照、桌面截图和纯截图快照无法提供动作目标。
 
-成功和工具报错时都应检查 `delivery`。`not_delivered` 表示未派发，包括返回 `already_satisfied:true` 的成功请求。跳过写入时原快照仍可用，直到新观察替换它。`delivered_verified` 表示已回读并确认字段值或勾选状态。`delivered_unverified` 表示系统已接受动作，效果尚未确认，成功的 `invoke` 也返回此状态。`unknown` 表示动作可能已送达应用。投递不确定或效果未验证时，先重新观察，再决定是否重复操作。`action_unavailable` 表示控件未提供该动作，`action_unverified` 表示回读结果与预期不符。
+成功和工具报错时都应检查 `delivery`。`not_delivered` 表示未派发，包括返回 `already_satisfied:true` 的成功请求。跳过写入时原快照仍可用，直到新观察替换它。`delivered_verified` 表示已回读并确认字段值、勾选、选择或展开状态。`delivered_unverified` 表示系统已接受动作，效果尚未确认，成功的 `invoke` 也返回此状态。`unknown` 表示动作可能已送达应用。投递不确定或效果未验证时，先重新观察，再决定是否重复操作。`action_unavailable` 表示控件未提供该动作，`action_unverified` 表示回读结果与预期不符。
 
 可选的 `observe_after:{}` 会在成功后重新读取原窗口的无障碍树，包括跳过写入的情况。传 `observe_after:{"screenshot":true}` 还会附带窗口 JPEG。后续观察使用默认筛选条件和图片设置。下一次输入使用新的 `observation.snapshot_id`。后续观察失败时，动作回执会附带 `observation_error`。
+
+Windows 在支持的列表项、选项卡、树项和单选按钮上提供 `select`。直接选择项目，无需传值，可能替换已有选择。支持的树项和组合框提供 `expand` 和 `collapse`。这些操作回读 `selected` 或 `expanded`。提供 `legacy_invoke` 的按钮使用 MSAA 默认动作，返回 `delivered_unverified`。展开列表可能改变焦点。
+
+Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应用对通知与物理点击的响应可能不同。
+
+### 批量控件操作
+
+使用窗口控件树调用 `computer_batch` 可执行 1～8 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。`invoke` 或 `legacy_invoke` 须放最后。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
+
+### Windows 后台消息
+
+Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左键单击）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`type` 需要可写原生 Edit 或 RichEdit 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表框发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
 
 ### 物理输入与快照
 

@@ -50,6 +50,8 @@ Append `@<version>` to the package name to pin a release. To run a source build,
 
 ## Permissions
 
+Windows uses the privileges of the process that starts the native stdio server. For an administrator-only task, an operator can explicitly start a trusted, isolated MCP host with Windows administrator approval and configure the absolute path to a verified local binary. Check `computer_status.elevated` and close that session when finished. All tools in an elevated host can inherit its privileges. The server never requests elevation or installs a privileged service.
+
 Windows status and window records report process `integrity_level` and, when known, `elevated`. A window with `input_restriction:"higher_integrity"` may reject input. An unreadable level yields `unknown`. A missing restriction does not guarantee access. `cloaked:true` means DWM hides the window and its image may be stale. Missing `cloaked` means unknown.
 
 On macOS, grant **Accessibility** and **Screen Recording** access in System Settings → Privacy & Security to the host or executable shown by macOS. Restart the MCP process after changing permissions. `computer_status` checks access without opening consent dialogs. Test the actual launch path because permission attribution can differ between Terminal and agent clients. Upgrades can require granting permission again. See [release signing](development.md#release).
@@ -58,22 +60,22 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
-| Tool               | Purpose                                                   |
-| ------------------ | --------------------------------------------------------- |
-| `computer_status`  | Platform, permission/capability checks, display bounds    |
-| `computer_window`  | List, activate, move and resize windows                   |
-| `computer_observe` | Bounded accessibility tree and optional JPEG screenshot   |
-| `computer_read`    | Read a range of Windows control text                      |
-| `computer_background` | Send explicit Windows control or mouse messages |
-| `computer_action`  | Operate buttons, fields and checkboxes in the background  |
-| `computer_click`   | Click a snapshot element or image point                   |
-| `computer_move`    | Move the mouse to an image point, optionally hover        |
-| `computer_type`    | Insert Unicode text at the current focus                  |
-| `computer_key`     | Send one keyboard chord                                   |
-| `computer_scroll`  | Scroll at a snapshot image point                          |
-| `computer_drag`    | Straight or continuous path drag in snapshot image points |
-| `computer_batch`   | Run control actions or draw consecutive strokes           |
-| `computer_wait`    | Wait for a window or matching accessibility text          |
+| Tool                  | Purpose                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `computer_status`     | Platform, permission/capability checks, display bounds    |
+| `computer_window`     | List, activate, move and resize windows                   |
+| `computer_observe`    | Bounded accessibility tree and optional JPEG screenshot   |
+| `computer_read`       | Read a range of Windows control text                      |
+| `computer_background` | Send explicit Windows control or mouse messages           |
+| `computer_action`     | Operate buttons, fields and checkboxes in the background  |
+| `computer_click`      | Click a snapshot element or image point                   |
+| `computer_move`       | Move the mouse to an image point, optionally hover        |
+| `computer_type`       | Insert Unicode text at the current focus                  |
+| `computer_key`        | Send one keyboard chord                                   |
+| `computer_scroll`     | Scroll at a snapshot image point                          |
+| `computer_drag`       | Straight or continuous path drag in snapshot image points |
+| `computer_batch`      | Run control actions or draw consecutive strokes           |
+| `computer_wait`       | Wait for a window or matching accessibility text          |
 
 Start with `computer_window({"action":"list"})`, then call `computer_observe` with an exact `window_id`. Background observation and accessibility actions need no activation or screenshot. For physical window input, activate the target and observe it again. Screenshot coordinates use the returned image, with `(0, 0)` at its top left. `region` and window bounds use desktop coordinates: logical points on macOS, DPI-aware pixels on Windows. The server converts between these spaces.
 
@@ -81,21 +83,15 @@ Start with `computer_window({"action":"list"})`, then call `computer_observe` wi
 
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
 
-### Background accessibility actions
+### Finding controls and reading text
 
 Window trees include `capabilities` with a count of actionable elements, an optional framework and a recommended method when known. `partial:true` marks a filtered, depth-limited or truncated sample. A diff summarizes the current bounded observation. On Windows use `automation_id` for a case-sensitive exact UIA filter (up to 512 bytes). IDs can repeat. Use the returned `element_id` to act.
 
-Windows `computer_background` sends window messages without moving the system pointer or injecting physical keys. Prefer advertised actions. Pass a fresh `snapshot_id` and `op`. For `click` (single left) or `scroll` (normal wheel deltas), use a `point` inside the client area of a `capture_mode:"window"` image. Screen captures and menus are ineligible. For `type`, supply `element_id` of a writable native Edit or RichEdit and `text` (1–4,096 bytes, no NUL). `key` sends one non-modifier `key` to those controls or a native list box. Use `type` for characters. No chords. The application can take focus or ignore messages. Success means `delivery:"delivered_unverified"`. After dispatch or `unknown`, observe before deciding on further input. There is no physical retry.
+On Windows, `role` matches either the localized native role or the stable `control_type` (e.g. `button`, `check_box`, `combo_box`, `list_item`). Compact filtering uses the stable type across UI languages.
 
 On Windows, pass `snapshot_id` and `element_id` to `computer_read` for current document, label or field text. It preserves the snapshot and excludes password controls. `source` identifies `text_pattern`, `win32`, `value` or `name`. `offset` counts Unicode code points from zero. `max_chars` defaults to 4,000 (1–16,000). Continue at `next_offset` when present. At the 65,536-character boundary, `truncated:true` can have no continuation. Content can change between reads.
 
-Use `computer_batch` with a window tree for 1–8 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Keep `invoke` or `legacy_invoke` last. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
-
-Windows advertises `select` on supported list items, tabs, tree items and radio buttons. Select the item itself without a value. This can replace an existing selection. Use `expand` or `collapse` on supported tree items and combo boxes. These actions read back `selected` or `expanded`. A button offering `legacy_invoke` uses the MSAA default action and returns `delivered_unverified`. Opening a list can change focus.
-
-Standard Windows push buttons and auto checkboxes send a native command notification to their parent. Applications can respond differently to a notification and a physical click.
-
-On Windows, `role` matches either the localized native role or the stable `control_type` (e.g. `button`, `check_box`, `combo_box`, `list_item`). Compact filtering uses the stable type across UI languages.
+### Background accessibility actions
 
 Choose an action listed in the element's `available_actions`. An omitted list means no supported action was found. Checkboxes with a known binary state also report `checked`. Use the latest window snapshot and the element ID from that snapshot. For example, to ensure a checkbox is on, call `computer_action` with these arguments.
 
@@ -115,9 +111,21 @@ Choose an action listed in the element's `available_actions`. An omitted list me
 
 The server checks the original window and control again. It rejects blocked windows, changed targets and unavailable actions. The target can be covered. The server never activates it, moves the pointer, sends keystrokes or falls back to a physical click. The application can still open a dialog or change focus. Menus, desktop images and screenshot-only snapshots cannot supply action targets.
 
-Check `delivery` on results and tool errors. `not_delivered` means no dispatch, including successful requests with `already_satisfied:true`. A skipped write preserves the snapshot unless a new observation replaces it. `delivered_verified` confirms a matching value or checkbox state. `delivered_unverified` means the provider accepted the action without a confirmed effect, including successful `invoke` calls. `unknown` means dispatch may have reached the app. Reobserve before deciding whether to repeat an uncertain or unverified action. `action_unavailable` indicates a missing capability. `action_unverified` indicates that readback did not match.
+Check `delivery` on results and tool errors. `not_delivered` means no dispatch, including successful requests with `already_satisfied:true`. A skipped write preserves the snapshot unless a new observation replaces it. `delivered_verified` confirms the requested field, checkbox, selection or expansion state. `delivered_unverified` means the provider accepted the action without a confirmed effect, including successful `invoke` calls. `unknown` means dispatch may have reached the app. Reobserve before deciding whether to repeat an uncertain or unverified action. `action_unavailable` indicates a missing capability. `action_unverified` indicates that readback did not match.
 
 Optional `observe_after:{}` returns a fresh tree from the original window after success, including skipped writes. Use `observe_after:{"screenshot":true}` for a window JPEG too. The observation uses default filters and image settings. Use its new `observation.snapshot_id` for subsequent input. A follow-up failure returns `observation_error` alongside the action receipt.
+
+Windows advertises `select` on supported list items, tabs, tree items and radio buttons. Select the item itself without a value. This can replace an existing selection. Use `expand` or `collapse` on supported tree items and combo boxes. These actions read back `selected` or `expanded`. A button offering `legacy_invoke` uses the MSAA default action and returns `delivered_unverified`. Opening a list can change focus.
+
+Standard Windows push buttons and auto checkboxes send a native command notification to their parent. Applications can respond differently to a notification and a physical click.
+
+### Batching control actions
+
+Use `computer_batch` with a window tree for 1–8 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Keep `invoke` or `legacy_invoke` last. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
+
+### Windows background messages
+
+Windows `computer_background` sends window messages without moving the system pointer or injecting physical keys. Prefer advertised actions. Pass a fresh `snapshot_id` and `op`. For `click` (single left) or `scroll` (normal wheel deltas), use a `point` inside the client area of a `capture_mode:"window"` image. Screen captures and menus are ineligible. For `type`, supply `element_id` of a writable native Edit or RichEdit and `text` (1–4,096 bytes, no NUL). `key` sends one non-modifier `key` to those controls or a native list box. Use `type` for characters. No chords. The application can take focus or ignore messages. Success means `delivery:"delivered_unverified"`. After dispatch or `unknown`, observe before deciding on further input. There is no physical retry.
 
 ### Physical input and snapshots
 
