@@ -29,6 +29,7 @@ type winBackend struct {
 	walker            *w.IUIAutomationTreeWalker
 	cache             *w.IUIAutomationCacheRequest
 	idCache           *w.IUIAutomationCacheRequest
+	roleCache         *w.IUIAutomationCacheRequest
 	elements          map[string]*w.IUIAutomationElement
 	logUIADiagnostics bool
 }
@@ -94,6 +95,14 @@ func New() (Backend, error) {
 	if err = hr(b.idCache.AddProperty(w.UIA_AutomationIdPropertyId)); err != nil {
 		return fail(err)
 	}
+	if err = hr(b.automation.CreateCacheRequest(&b.roleCache)); err != nil {
+		return fail(err)
+	}
+	for _, property := range []w.UIA_PROPERTY_ID{w.UIA_ControlTypePropertyId, w.UIA_LocalizedControlTypePropertyId} {
+		if err = hr(b.roleCache.AddProperty(property)); err != nil {
+			return fail(err)
+		}
+	}
 	return b, nil
 }
 func (b *winBackend) clear() {
@@ -106,6 +115,9 @@ func (b *winBackend) Close() {
 	b.clear()
 	if b.idCache != nil {
 		b.idCache.Release()
+	}
+	if b.roleCache != nil {
+		b.roleCache.Release()
 	}
 	if b.cache != nil {
 		b.cache.Release()
@@ -463,6 +475,28 @@ func runtimeID(e *w.IUIAutomationElement) (string, error) {
 	w.SafeArrayUnaccessData(array)
 	return id, nil
 }
+func matchesQuery(e *w.IUIAutomationElement, o ObserveOptions) (bool, error) {
+	if o.AutomationID != "" {
+		var aid w.BSTR
+		if err := hr(e.Get_CachedAutomationId(&aid)); err != nil {
+			return false, err
+		}
+		return w.BstrToStrAndFree(aid) == o.AutomationID, nil
+	}
+	var kind w.UIA_CONTROLTYPE_ID
+	if err := hr(e.Get_CachedControlType(&kind)); err != nil {
+		return false, err
+	}
+	if strings.EqualFold(controlTypeName(kind), o.Role) {
+		return true, nil
+	}
+	var role w.BSTR
+	if err := hr(e.Get_CachedLocalizedControlType(&role)); err != nil {
+		return false, err
+	}
+	return strings.EqualFold(w.BstrToStrAndFree(role), o.Role), nil
+}
+
 func (b *winBackend) Observe(ctx context.Context, target Window, options ObserveOptions) ([]Element, Truncation, error) {
 	h, err := hwnd(target.ID)
 	if err != nil {
@@ -516,6 +550,13 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 	cache := b.cache
 	if options.AutomationID != "" {
 		cache = b.idCache
+	} else if options.Role != "" {
+		cache = b.roleCache
+	}
+	var framework w.BSTR
+	rootFramework := ""
+	if root.Get_CachedFrameworkId(&framework) >= 0 {
+		rootFramework = w.BstrToStrAndFree(framework)
 	}
 	visit = func(e *w.IUIAutomationElement, parent string, depth int) {
 		scanned++
@@ -528,21 +569,25 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			return
 		}
 		visited[id] = true
-		// 精确 ID 查询保留遍历预算。未命中节点无需读取全部属性。
+		// 定向查询仍按原预算遍历。只有命中节点才跨进程获取完整属性。
 		node := e
 		match := true
-		if options.AutomationID != "" && depth > 0 {
-			var aid w.BSTR
-			if err := hr(e.Get_CachedAutomationId(&aid)); err != nil {
-				providerError("automation_id", err)
-				match = false
-			} else if w.BstrToStrAndFree(aid) != options.AutomationID {
-				match = false
-			} else if err := hr(e.BuildUpdatedCache(b.cache, &node)); err != nil {
-				providerError("refresh", err)
-				match = false
-			} else {
-				defer node.Release()
+		if cache != b.cache && depth > 0 {
+			match, err = matchesQuery(e, options)
+			if err != nil {
+				providerError("query", err)
+			}
+			if match {
+				node = nil
+				if err := hr(e.BuildUpdatedCache(b.cache, &node)); err != nil {
+					providerError("refresh", err)
+					match = false
+				} else if node == nil {
+					providerError("refresh", Fail("native_error", "empty UIA cache"))
+					match = false
+				} else {
+					defer node.Release()
+				}
 			}
 		}
 		if match {
@@ -550,12 +595,7 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			if err != nil {
 				providerError("cached_properties", err)
 			} else if options.Includes(n) {
-				if depth == 0 {
-					var framework w.BSTR
-					if e.Get_CachedFrameworkId(&framework) >= 0 {
-						n.Framework = w.BstrToStrAndFree(framework)
-					}
-				}
+				n.Framework = rootFramework
 				node.AddRef()
 				b.elements[id] = node
 				out = append(out, n)

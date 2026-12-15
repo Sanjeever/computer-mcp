@@ -29,6 +29,8 @@ pnpm pack:check
 
 Windows 通过 UIA SelectionItem 和 ExpandCollapse 选择或展开控件。旧式按钮可显式提供 MSAA 默认动作。控件批次在同一个任务中保留初始引用，每步重新核对窗口和控件，尽可能回读状态，在下一步前发布回执。命令可以连续执行。即使后续读取成功，命令本身的回执仍标为未验证。后台消息直接发往已核实的窗口或原生子控件，无需经过物理输入路径。
 
+Windows 精确 ID 和角色查询采用精简的 UIA 属性缓存，仍在原有节点、深度和时间预算内遍历控件视图。命中后读取完整属性并复核筛选条件。宽泛的角色筛选可能让大量节点额外刷新一次，需在同一夹具上对比无筛选观察耗时。
+
 Windows 测试中，UIA Toggle 和 BM_CLICK 都曾激活被遮挡的窗口。标准 Win32 按钮和自动复选框直接向父窗口发送有超时限制的 BN_CLICKED 通知。自动复选框先设置目标状态。超时可能留下部分效果，服务不会重放操作。
 
 后端固定在一个 OS 线程上执行，以保证 UIA COM 对象的生命周期。原生 provider 调用可能超出请求时限，工作线程会持有用户级锁直至调用返回，避免操作重叠。[请求限制](usage.zh-CN.md#限制与行为)
@@ -57,7 +59,7 @@ Windows 表单基准对比四次单步操作与一次批处理。测试真实 Ag
 
 `TestNativeWindowsFormWorkflow` 通过 stdio 操作被遮挡的表单，记录启动后的 MCP 调用次数、响应字节数、图片数和耗时。前台测试窗口记录每一次失活，包括短暂切换。对比 Agent 时固定模型、推理强度、客户端、分辨率和任务，单独记录模型轮次、输入输出 Token 和完成情况。
 
-手动启用的 `TestNativeWindowsListWorkflow` 通过 stdio 验证列表选择、连续两次执行命令和状态读取。`TestNativeWindowsFrameworks` 分别启动 WinForms、WPF 专用窗口，用前台夹具遮挡目标，写入字段并调用省略号命令。测试检查应用结果、指针位置和前台失活次数，记录原生流程耗时，有自动化 ID 时还记录精确查询耗时。请保持桌面空闲，测试准备阶段可能抢占焦点。上述指标不含模型成本。
+手动启用的 `TestNativeWindowsListWorkflow` 通过 stdio 验证列表选择、连续两次执行命令和状态读取。`TestNativeWindowsFrameworks` 分别启动 WinForms、WPF 专用窗口，用前台夹具遮挡目标，写入字段并调用省略号命令。测试检查应用结果、指针位置和前台失活次数，记录原生流程及角色查询耗时，有自动化 ID 时还记录精确查询耗时。请保持桌面空闲，测试准备阶段可能抢占焦点。上述指标不含模型成本。
 
 macOS 的 `TestNativeBackgroundActions` 和 Windows 的 `TestNativeWindowsBackgroundActions` 在另一个测试窗口位于前台时执行四种动作。请保持鼠标静止。测试检查目标状态、前台焦点、鼠标位置，并验证后端拒绝归属其他窗口的引用。macOS 服务端测试还通过 stdio 验证后台文本替换和后续快照。
 

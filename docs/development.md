@@ -29,6 +29,8 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy buttons can expose an explicit MSAA default action. A control batch retains the original references inside one job. Each step checks the window and element again, reads back state when possible and publishes its receipt before the next step. A command may precede other steps. Its receipt stays unverified even if a later read succeeds. Background messages target a verified window or native child without using the physical input path.
 
+Exact Windows ID and role queries walk the same bounded control view using a reduced UIA cache. They fetch the full property set for matches and recheck the filters. This keeps the scan, depth and time limits. Broad role matches can cost an extra refresh per match, so compare timings with an unfiltered observation on the same fixture.
+
 On Windows, both UIA Toggle and BM_CLICK activated the covered fixture on some runs. Standard Win32 push buttons and auto checkboxes use a bounded parent notification (BN_CLICKED) instead. Auto checkboxes set the requested state before notification. A timeout can leave a partial effect, so the server never replays the action.
 
 The backend uses one locked OS thread to preserve UIA COM lifetimes. Provider calls can outlive the request deadline, so the worker retains the per-user lock until the native call returns to prevent an overlapping operation. See the [request limits](usage.md#limits-and-behavior).
@@ -57,7 +59,7 @@ The Windows form benchmark compares four individual actions with one batch. For 
 
 `TestNativeWindowsFormWorkflow` drives a covered form over stdio and logs MCP calls, response bytes, images and elapsed time after startup. The foreground fixture counts every deactivation, including temporary ones. For agent comparisons use the same model, effort, client, resolution and task across runs. Record model turns, input/output tokens and completion separately from these transport measurements.
 
-The opt-in `TestNativeWindowsListWorkflow` verifies list selection, two consecutive commands and status reads through stdio. `TestNativeWindowsFrameworks` starts dedicated WinForms and WPF windows, covers each with the foreground fixture, writes a field and invokes an ellipsis command. It checks the application result, pointer position and foreground deactivations, and logs native workflow time and exact-ID lookup time when an ID exists. Keep the desktop idle. These tests may take focus during setup. They do not measure model cost.
+The opt-in `TestNativeWindowsListWorkflow` verifies list selection, two consecutive commands and status reads through stdio. `TestNativeWindowsFrameworks` starts dedicated WinForms and WPF windows, covers each with the foreground fixture, writes a field and invokes an ellipsis command. It checks the application result, pointer position and foreground deactivations, and logs workflow time, role lookup time and an exact-ID lookup when an ID exists. Keep the desktop idle. These tests may take focus during setup. They do not measure model cost.
 
 [CI](../.github/workflows/ci.yml) packs the launcher once on Linux to preserve the executable mode of its entry point. Both native jobs install and test that tarball, then upload their respective platform packages. Use the CI macOS deployment environment when running Go tests or vet directly. [`build:native`](../scripts/native.ts) sets the deployment target for native builds.
 

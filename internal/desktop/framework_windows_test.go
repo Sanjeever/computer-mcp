@@ -108,6 +108,12 @@ func TestNativeWindowsFrameworks(t *testing.T) {
 				}
 			}
 			elapsed := time.Since(start)
+			start = time.Now()
+			matches, trunc, err := b.Observe(ctx, target, ObserveOptions{Limit: 100, MaxDepth: 64, Role: "edit"})
+			if err != nil || trunc != 0 || !slices.ContainsFunc(matches, func(e Element) bool { return e.ID == edit.ID && e.Value == "submitted" }) {
+				t.Fatalf("role lookup: %v %v", trunc, err)
+			}
+			t.Logf("role lookup=%v", time.Since(start))
 			if edit.AutomationID != "" {
 				start = time.Now()
 				found, trunc, err := b.Observe(ctx, target, ObserveOptions{Limit: 100, MaxDepth: 64, AutomationID: edit.AutomationID})
