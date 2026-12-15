@@ -12,6 +12,15 @@ type windowsAccess struct {
 	rid uint32
 }
 
+// 启动检查仅读取本进程令牌，不初始化 UIA 或请求提升权限。
+func MatchesWindowsSession(elevated bool) bool {
+	return processAccess(w.GetCurrentProcess()).matches(elevated)
+}
+
+func (a windowsAccess) matches(elevated bool) bool {
+	return a.Elevated != nil && *a.Elevated == elevated && a.IntegrityLevel != "unknown" && (a.rid >= uint32(w.SECURITY_MANDATORY_HIGH_RID)) == elevated
+}
+
 func (a windowsAccess) restriction(target windowsAccess) string {
 	if a.IntegrityLevel == "unknown" || target.IntegrityLevel == "unknown" {
 		return "unknown"

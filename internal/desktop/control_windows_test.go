@@ -48,6 +48,23 @@ func TestProcessAccess(t *testing.T) {
 	}
 }
 
+func TestWindowsSessionRequirement(t *testing.T) {
+	for _, elevated := range []bool{false, true} {
+		a := windowsAccess{ProcessAccess: ProcessAccess{IntegrityLevel: "medium", Elevated: &elevated}, rid: uint32(w.SECURITY_MANDATORY_MEDIUM_RID)}
+		if elevated {
+			a.rid = uint32(w.SECURITY_MANDATORY_HIGH_RID)
+			a.IntegrityLevel = "high"
+		}
+		if !a.matches(elevated) || a.matches(!elevated) {
+			t.Fatal("wrong privilege accepted")
+		}
+		a.IntegrityLevel = "unknown"
+		if a.matches(elevated) {
+			t.Fatal("unknown privilege accepted")
+		}
+	}
+}
+
 func TestWindowsControlTypes(t *testing.T) {
 	for id, want := range map[w.UIA_CONTROLTYPE_ID]string{
 		w.UIA_ButtonControlTypeId: "button", w.UIA_CheckBoxControlTypeId: "check_box", w.UIA_GroupControlTypeId: "group", w.UIA_PaneControlTypeId: "pane", w.UIA_DocumentControlTypeId: "document", w.UIA_AppBarControlTypeId: "app_bar", 0: "",

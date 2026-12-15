@@ -1,4 +1,6 @@
 {
+  "invalid_session": "--windows-session accepts inherit, standard or elevated.",
+  "session_mismatch": "The requested Windows session privileges could not be verified. Check the host and process token.",
   "automation_id": "Windows UIA AutomationId, exact case-sensitive filter. Use element_id to act. A filtered miss does not mean the window lacks controls.",
   "interactive_only": "Windows tree filter. Return controls with available_actions.",
   "visible_only": "Windows tree filter. Skip controls reported offscreen. Covered windows may still match.",

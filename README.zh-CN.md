@@ -48,7 +48,7 @@ COMPUTER_MCP_LANG = "zh-CN"
 
 ## 权限
 
-macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能**和**屏幕录制**权限，再重启 MCP。Windows 应使用目标用户的交互式会话。系统可能阻止向以管理员权限运行的应用发送输入。[权限说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#权限)
+macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能**和**屏幕录制**权限，再重启 MCP。Windows 应使用目标用户的交互式会话。系统可能阻止向以管理员权限运行的应用发送输入。可用 `--windows-session standard` 或 `--windows-session elevated` 核对独立启动的宿主权限。[权限说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#权限)
 
 ## 工具
 

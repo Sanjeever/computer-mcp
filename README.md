@@ -44,7 +44,7 @@ Add this configuration to a client that accepts `mcpServers`.
 
 ## Permissions
 
-On macOS, grant the host or executable shown by System Settings **Accessibility** and **Screen Recording** access, then restart the MCP process. On Windows, use the target user's interactive session. Windows may block input to elevated apps. [Permission details](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#permissions)
+On macOS, grant the host or executable shown by System Settings **Accessibility** and **Screen Recording** access, then restart the MCP process. On Windows, use the target user's interactive session. Windows may block input to elevated apps. Use `--windows-session standard` or `--windows-session elevated` to check an independently launched host. [Permission details](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#permissions)
 
 ## Tools
 

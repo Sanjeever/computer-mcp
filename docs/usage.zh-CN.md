@@ -58,6 +58,8 @@ Windows 客户端若无法直接启动 `npx.cmd`，可设置 `"command": "cmd"`�
 
 Windows 原生 stdio 服务沿用启动进程权限。确需管理员权限时，可由用户在隔离环境中手动授权可信的 MCP 宿主以管理员身份运行，将启动命令指向已验证的本地原生文件绝对路径。检查 `computer_status.elevated`，任务完成后关闭该会话。宿主内所有工具都可能继承管理员权限。服务不会申请提权或安装高权限服务。
 
+Windows 日常宿主可传 `--windows-session standard`，用户授权的独立管理员宿主传 `--windows-session elevated`。启动检查发现权限不匹配或无法读取令牌时，在提供 MCP 服务前退出。默认 `inherit` 沿用启动权限。参数不会改变权限。管理员会话使用可信原生程序的绝对路径。
+
 Windows 状态和窗口记录返回进程完整性等级 `integrity_level`，可查询时附带提权状态 `elevated`。窗口返回 `input_restriction:"higher_integrity"` 时可能拒绝输入，等级无法读取时返回 `unknown`。未标注限制也无法保证输入成功。`cloaked:true` 表示 DWM 隐藏了窗口，画面可能过时。缺少 `cloaked` 表示状态未知。
 
 macOS 在“系统设置 → 隐私与安全性”中为系统显示的宿主或可执行程序授予**辅助功能**和**屏幕录制**权限。修改权限后重启 MCP。`computer_status` 检查权限，不弹出授权窗口。终端与 Agent 客户端的权限归属可能不同，应验证实际启动路径。升级后可能需要重新授权。[发布签名说明](development.zh-CN.md#发布)

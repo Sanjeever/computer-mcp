@@ -1,4 +1,6 @@
 {
+  "invalid_session": "--windows-session 支持 inherit、standard 或 elevated。",
+  "session_mismatch": "无法确认所需的 Windows 会话权限。请检查宿主及进程令牌。",
   "automation_id": "Windows UIA AutomationId，区分大小写精确筛选。操作使用 element_id。筛选无结果不能说明窗口没有控件。",
   "interactive_only": "筛选 Windows 控件树中提供 available_actions 的控件。",
   "visible_only": "排除 Windows UIA 标记为屏幕外的控件。被其他窗口遮挡的控件仍可能匹配。",
