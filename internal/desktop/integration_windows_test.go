@@ -35,6 +35,7 @@ type windowsFixture struct {
 	ActionEdit  w.HWND
 	ActionBox   w.HWND
 	ActionCombo w.HWND
+	ActionList  w.HWND
 }
 
 func TestWindowsFixtureProcess(t *testing.T) {
@@ -97,6 +98,18 @@ func TestWindowsFixtureProcess(t *testing.T) {
 		fixture.ActionEdit = control("EDIT", "", 0, 10)
 		fixture.ActionBox = control("BUTTON", "Fixture checkbox", w.WINDOW_STYLE(w.BS_AUTOCHECKBOX), 60)
 		actionButton = control("BUTTON", "Fixture submit", 0, 110)
+		if os.Getenv("COMPUTER_MCP_LIST_FIXTURE") == "1" {
+			w.SetWindowTextW(actionButton, w.StrToPwstr("Fixture submit…"))
+			fixture.ActionList = control("LISTBOX", "", w.WINDOW_STYLE(w.LBS_NOTIFY), 160)
+			for _, name := range []string{"Canada", "China", "Chile"} {
+				text := w.StrToPwstr(name)
+				index, _ := w.SendMessageW(fixture.ActionList, w.LB_ADDSTRING, 0, w.LPARAM(uintptr(unsafe.Pointer(text))))
+				runtime.KeepAlive(text)
+				if int32(index) < 0 {
+					t.Fatal("fixture list initialization failed")
+				}
+			}
+		}
 		if os.Getenv("COMPUTER_MCP_FORM") == "1" {
 			fixture.ActionCombo = control("COMBOBOX", "", w.WINDOW_STYLE(w.CBS_DROPDOWNLIST), 160)
 			for _, name := range []string{"Canada", "China", "Chile"} {
@@ -147,7 +160,17 @@ func TestWindowsFixtureProcess(t *testing.T) {
 			if fixture.ActionCombo != 0 && message == w.WM_COMMAND && w.HWND(data) == fixture.ActionCombo && uint32(param)>>16 == w.CBN_SELCHANGE {
 				comboChanged = true
 			}
+			if fixture.ActionList != 0 && message == w.WM_COMMAND && w.HWND(data) == fixture.ActionList && uint32(param)>>16 == w.LBN_SELCHANGE {
+				comboChanged = true
+			}
 			if actionButton != 0 && message == w.WM_COMMAND && w.HWND(data) == actionButton && uint32(param)>>16 == w.BN_CLICKED {
+				if fixture.ActionList != 0 {
+					idx, _ := w.SendMessageW(fixture.ActionList, w.LB_GETCURSEL, 0, 0)
+					if !comboChanged || idx != 1 {
+						w.SetWindowTextW(fixture.ActionEdit, w.StrToPwstr("rejected"))
+						return 0
+					}
+				}
 				if fixture.ActionCombo != 0 {
 					var text [32]uint16
 					w.GetWindowTextW(fixture.ActionEdit, &text[0], int32(len(text)))
@@ -575,6 +598,52 @@ func startWindowsObservationFixture(t *testing.T) (windowsFixture, func(string, 
 func TestNativeWindowsFormWorkflow(t *testing.T) {
 	t.Run("individual", func(t *testing.T) { runWindowsForm(t, false) })
 	t.Run("batch", func(t *testing.T) { runWindowsForm(t, true) })
+}
+
+func TestNativeWindowsListWorkflow(t *testing.T) {
+	t.Setenv("COMPUTER_MCP_LIST_FIXTURE", "1")
+	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
+	f, call := startWindowsObservationFixture(t)
+	checkFocus := watchFixtureFocus(t, f)
+	var snap windowsObservation
+	start := time.Now()
+	call("computer_observe", map[string]any{"window_id": f.InactiveID, "interactive_only": true}, &snap)
+	var list, button, edit string
+	for _, e := range snap.Elements {
+		switch {
+		case e.ControlType == "list" && slices.Contains(e.AvailableActions, "select"):
+			list = e.ID
+		case e.Name == "Fixture submit…" && slices.Contains(e.AvailableActions, "invoke"):
+			button = e.ID
+		case e.ControlType == "edit":
+			edit = e.ID
+		}
+	}
+	if list == "" || button == "" || edit == "" {
+		t.Fatal("missing list, command or status field")
+	}
+	checkFocus()
+	steps := []map[string]any{
+		{"op": "select", "element_id": list, "value": "China"},
+		{"op": "invoke", "element_id": button},
+		{"op": "invoke", "element_id": button},
+		{"op": "wait_text", "element_id": edit, "text": "submitted"},
+		{"op": "read", "element_id": edit},
+	}
+	var result struct {
+		Steps []struct {
+			Status, Delivery string
+			Read             struct{ Text string }
+		}
+	}
+	if call("computer_batch", map[string]any{"snapshot_id": snap.SnapshotID, "steps": steps}, &result) {
+		t.Fatal("unexpected image")
+	}
+	checkFocus()
+	if len(result.Steps) != 5 || result.Steps[0].Delivery != "delivered_verified" || result.Steps[4].Read.Text != "submitted" || fixtureMessage(t, f.Editor, w.WM_APP+2, 0, 0) != 2 {
+		t.Fatalf("unexpected batch: %+v", result)
+	}
+	t.Logf("list workflow calls=2 images=0 elapsed=%v", time.Since(start))
 }
 
 func TestNativeWindowsAgentForm(t *testing.T) {

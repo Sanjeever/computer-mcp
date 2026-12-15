@@ -112,7 +112,7 @@ Choose an action listed in the element's `available_actions`. An omitted list me
 
 - `check` and `uncheck` request a specific state. A mixed checkbox state has no binary action.
 - `set_value` replaces a readable, writable, non-password field. Pass `value:""` to clear it. A clipped field is ineligible. Applications may handle replacement differently from typing.
-- On a Windows `combo_box` offering `select`, pass a nonempty `value` for a unique exact option label (case-insensitive). This works on standard non-editable Win32 dropdown lists without opening them. Both actions limit `value` to 1,024 UTF-16 code units without NUL.
+- On a Windows `combo_box` or `list` offering `select`, pass a nonempty `value` for a unique exact option label (case-insensitive). This works on standard non-editable Win32 dropdown lists without opening them, and on standard single-selection list boxes with readable UIA selection. Both actions limit `value` to 1,024 UTF-16 code units without NUL.
 - `invoke` asks a button to run its command. Inspect the resulting UI to confirm the effect.
 
 The server checks the original window and control again. It rejects blocked windows, changed targets and unavailable actions. The target can be covered. The explicit Windows `focus` action requests keyboard focus and can activate the target. Actions never fall back to physical input. The application can still open a dialog or change focus. Menus, desktop images and screenshot-only snapshots cannot supply action targets.

@@ -19,7 +19,7 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 Prefer an element's `available_actions`. On Windows use `computer_read` on a document, field or label for the current text. Continue at `next_offset` if needed. Use the stable `control_type` as a role filter across display languages.
 
-For one operation use `computer_action` with the latest snapshot and element IDs. Use `set_value` to replace a field and `check` or `uncheck` to request an exact state. If a Windows combo box offers `select`, provide its unique option label as `value`. For a list item select the item itself without a value.
+For one operation use `computer_action` with the latest snapshot and element IDs. Use `set_value` to replace a field and `check` or `uncheck` to request an exact state. If a Windows list or combo box offers `select`, provide its unique option label as `value`. For a list item select the item itself without a value.
 
 On Windows use `set_range` for a numeric value and `scroll_into_view` for an offscreen item. Choose advertised `legacy_*` actions explicitly. `focus` can activate a window. After a command such as Save As, check `observe_after` for a dialog before continuing.
 

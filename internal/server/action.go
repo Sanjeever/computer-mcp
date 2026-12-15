@@ -54,7 +54,7 @@ func (a ActionArgs) satisfied(e desktop.Element) bool {
 		return e.Checked != nil && *e.Checked == (a.Action == "check")
 	case "select", "legacy_select":
 		if a.Value != nil {
-			return e.ControlType == "combo_box" && strings.EqualFold(e.Value, *a.Value)
+			return (e.ControlType == "list" || e.ControlType == "combo_box") && slices.Contains(e.AvailableActions, "select") && strings.EqualFold(e.Value, *a.Value)
 		}
 		return e.Selected != nil && *e.Selected
 	case "expand", "collapse":
@@ -126,8 +126,8 @@ func (a ActionArgs) target(snap *Snapshot) (desktop.Element, error) {
 		return desktop.Element{}, desktop.Fail("stale_snapshot", a.ElementID)
 	}
 	old := snap.Elements[i]
-	if a.Action == "select" && (a.Value != nil) != (old.ControlType == "combo_box") {
-		return desktop.Element{}, desktop.Fail("invalid_argument", "select requires value on combo_box only")
+	if a.Action == "select" && (a.Value != nil) != (old.ControlType == "combo_box" || old.ControlType == "list") {
+		return desktop.Element{}, desktop.Fail("invalid_argument", "select requires value on combo_box or list only")
 	}
 	if !old.Enabled || old.Password || !slices.Contains(old.AvailableActions, a.Action) {
 		return desktop.Element{}, desktop.Fail("action_unavailable", a.Action)

@@ -412,6 +412,12 @@ func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveO
 		if id != "" {
 			cachedActions(e, &n, readable, kind)
 			extraActions(e, &n, readable, kind)
+			if kind == w.UIA_ListControlTypeId && n.Enabled && standardList(e) != 0 {
+				if name, ok := listSelection(e); ok && utf8.RuneCountInString(name) <= 1024 {
+					n.Value = name
+					n.AvailableActions = append(n.AvailableActions, "select")
+				}
+			}
 			if kind == w.UIA_ComboBoxControlTypeId && n.Enabled {
 				h := standardCombo(e)
 				if h == 0 {

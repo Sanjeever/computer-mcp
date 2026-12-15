@@ -134,6 +134,19 @@ func TestSelectionChangedAfterObservation(t *testing.T) {
 	}
 }
 
+func TestSelectList(t *testing.T) {
+	s, b, a := setupAction(t, "select")
+	b.nodes[0].ControlType = "list"
+	s.snapshot.Elements[0].ControlType = "list"
+	requireCode(t, action(t.Context(), s, a), "invalid_argument")
+	option := "Canada"
+	a.Value = &option
+	r := action(t.Context(), s, a)
+	if r.err != nil || r.value.(actionResult).Delivery != "delivered_verified" || b.nodes[0].Value != option {
+		t.Fatal(r)
+	}
+}
+
 func TestSelectCombo(t *testing.T) {
 	s, b, a := setupAction(t, "select")
 	b.nodes[0].ControlType = "combo_box"

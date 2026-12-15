@@ -328,7 +328,7 @@ func (b *winBackend) PerformAction(ctx context.Context, id, action, value string
 		}
 	case "select":
 		if value != "" {
-			return selectCombo(ctx, e, value)
+			return selectOption(ctx, e, value)
 		}
 		var p *w.IUIAutomationSelectionItemPattern
 		if err := hr(e.GetCurrentPatternAs(w.UIA_SelectionItemPatternId, &w.IID_IUIAutomationSelectionItemPattern, unsafe.Pointer(&p))); err != nil {
