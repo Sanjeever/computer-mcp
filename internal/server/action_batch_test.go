@@ -100,3 +100,53 @@ func TestBatchFormInterrupted(t *testing.T) {
 		t.Fatal("lost uncertainty")
 	}
 }
+
+func TestBatchInputModes(t *testing.T) {
+	s, b := setup()
+	observe(t.Context(), s, ObserveArgs{WindowID: "w1", Screenshot: true})
+	p := desktop.Point{X: 25, Y: 10}
+	a := BatchArgs{SnapshotID: s.snapshot.ID, Steps: []batchStepArgs{
+		{Op: "click", Mode: "auto", Point: &p},
+		{Op: "type", Mode: "foreground", Text: "hello"},
+		{Op: "key", Mode: "foreground", Keys: []string{"ctrl", "ctrl"}},
+	}}
+	requireCode(t, batch(t.Context(), s, a), "invalid_argument")
+	if b.inputs != 0 {
+		t.Fatal("malformed last step allowed dispatch")
+	}
+	a.Steps[2].Keys[1] = "s"
+	r := batch(t.Context(), s, a)
+	if r.err != nil || b.inputs != 3 || b.inputOp != "key" || len(b.pointChecks) != 1 || r.value.(batchResult).Steps[2].Delivery != "delivered_unverified" {
+		t.Fatal(r, b)
+	}
+	b.windows[0].Active = false
+	m := &messageDesktop{fakeDesktop: b}
+	s.backend = m
+	observe(t.Context(), s, ObserveArgs{WindowID: "w1", Screenshot: true})
+	a.SnapshotID = s.snapshot.ID
+	r = batch(t.Context(), s, a)
+	requireCode(t, r, "not_active")
+	got := r.value.(batchResult)
+	if m.dispatched != 1 || b.inputs != 3 || got.Steps[0].Mode != "background" || *got.StoppedAt != 1 || got.Steps[2].Status != "not_run" {
+		t.Fatal(got)
+	}
+	b.windows[0].ClassName = "Chrome_WidgetWin_1"
+	observe(t.Context(), s, ObserveArgs{WindowID: "w1", Screenshot: true})
+	a.SnapshotID = s.snapshot.ID
+	r = batch(t.Context(), s, a)
+	requireCode(t, r, "not_active")
+	if m.dispatched != 1 || b.inputs != 3 || r.value.(batchResult).Steps[0].Mode != "foreground" {
+		t.Fatal("unexpected fallback")
+	}
+}
+
+func TestBatchWaitForControl(t *testing.T) {
+	s, b, a := setupAction(t, "invoke")
+	args := BatchArgs{SnapshotID: a.SnapshotID, Steps: []batchStepArgs{{Op: "invoke", ElementID: "0"}}, ObserveAfter: &batchObservation{WaitFor: &batchWait{}}}
+	requireCode(t, batch(t.Context(), s, args), "invalid_argument")
+	args.ObserveAfter.WaitFor.Text = "Done"
+	r := batch(t.Context(), s, args)
+	if r.err != nil || b.dispatches != 1 || r.value.(batchResult).Observation.Scope.Text != "Done" {
+		t.Fatal(r)
+	}
+}

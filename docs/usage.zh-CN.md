@@ -135,6 +135,8 @@ Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应
 
 使用窗口控件树调用 `computer_batch` 可执行 1～32 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。可连续执行命令。需要判断或后续目标变化时拆分批次。Windows 可用 `read` 和 `element_id` 读取当前前 4,000 个字符，或用 `wait_text` 和 `element_id` 等待该范围出现区分大小写的 `text` 子串，`timeout_ms` 可设为 1～10,000，默认 5,000。两者在 `steps[].read` 返回结果，无输入操作。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
 
+可混用控件步骤和 `click`（图片 `point`，可选 `button`、`count`）、`type`（`text`，1～4,096 字节）、`key`（`keys` 数组）。每个输入步骤指定 `mode`。`foreground` 要求窗口已就绪，键盘支持组合键，可传 `focus_name` 和 `timeout_ms`。Windows `background` 使用窗口截图坐标或原生键盘目标 `element_id`，按键限一个非修饰键。`auto` 对指定 ID 的 Windows 键盘目标和兼容窗口截图（推荐后台，或无建议且未激活）选择后台，其他情况选择物理输入。服务报告所选模式，输入步骤不会主动激活窗口或重试。用 `observe_after:{"wait_for":{"role":"button","text":"完成","timeout_ms":2000}}` 等待匹配控件，返回筛选后的观察或模态阻塞窗口。Windows 还支持 `automation_id`。超时默认 5,000 毫秒，最大 10,000 毫秒。后续观察失败保留步骤回执。
+
 ### Windows 后台消息
 
 Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左、中、右键，次数为 1 或 2）、`move`（可传 `hover_ms`，最多 3,000 毫秒）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`drag` 使用同一控件客户区内 2～128 点的 `path`，可选 `duration_ms`（100～3,000，默认 500）。`move` 发送移动消息后等待，部分应用要求物理悬停。`observe_after:{}` 返回新的窗口控件树。`type` 需要可写原生字段、可编辑组合框或 RichEdit 文档 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表、树、组合框、选项卡、网格、文档发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。

@@ -1014,25 +1014,11 @@ func typeText(ctx context.Context, s *state, a TypeArgs) response {
 	return delivered(s.backend.Input(ctx, "type", desktop.Input{Text: a.Text}))
 }
 func key(ctx context.Context, s *state, a KeyArgs) response {
-	if a.WindowID == "" || len(a.Keys) < 1 || len(a.Keys) > 5 {
+	if a.WindowID == "" {
 		return invalid("window_id and 1..5 keys required")
 	}
-	seen := map[string]bool{}
-	normal := 0
-	for _, k := range a.Keys {
-		if seen[k] || !desktop.ValidKey(k) {
-			return invalid("unknown or repeated key: " + k)
-		}
-		seen[k] = true
-		if k != "ctrl" && k != "alt" && k != "shift" && k != "meta" {
-			normal++
-		}
-	}
-	if normal != 1 {
-		return invalid("a chord requires exactly one non-modifier key")
-	}
-	if a.Keys[len(a.Keys)-1] == "ctrl" || a.Keys[len(a.Keys)-1] == "alt" || a.Keys[len(a.Keys)-1] == "shift" || a.Keys[len(a.Keys)-1] == "meta" {
-		return invalid("put modifiers before the final key")
+	if err := validateChord(a.Keys); err != nil {
+		return response{err: err}
 	}
 	if err := prepareKeyboard(ctx, s, a.WindowID, a.AutoActivate, a.FocusName, a.Timeout); err != nil {
 		return response{err: err}
@@ -1040,6 +1026,30 @@ func key(ctx context.Context, s *state, a KeyArgs) response {
 	s.snapshot = nil
 	desktop.ReportStage(ctx, "input")
 	return delivered(s.backend.Input(ctx, "key", desktop.Input{Keys: a.Keys}))
+}
+
+func validateChord(keys []string) error {
+	if len(keys) < 1 || len(keys) > 5 {
+		return desktop.Fail("invalid_argument", "1..5 keys required")
+	}
+	seen := map[string]bool{}
+	normal := 0
+	for _, k := range keys {
+		if seen[k] || !desktop.ValidKey(k) {
+			return desktop.Fail("invalid_argument", "unknown or repeated key: "+k)
+		}
+		seen[k] = true
+		if k != "ctrl" && k != "alt" && k != "shift" && k != "meta" {
+			normal++
+		}
+	}
+	if normal != 1 {
+		return desktop.Fail("invalid_argument", "a chord requires exactly one non-modifier key")
+	}
+	if slices.Contains([]string{"ctrl", "alt", "shift", "meta"}, keys[len(keys)-1]) {
+		return desktop.Fail("invalid_argument", "put modifiers before the final key")
+	}
+	return nil
 }
 func scroll(ctx context.Context, s *state, a ScrollArgs) response {
 	if a.DX < -100 || a.DX > 100 || a.DY < -100 || a.DY > 100 || (a.DX == 0 && a.DY == 0) {

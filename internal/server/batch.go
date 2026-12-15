@@ -24,10 +24,24 @@ type BatchArgs struct {
 }
 
 type batchObservation struct {
-	Screenshot bool `json:"screenshot,omitempty"`
+	Screenshot bool       `json:"screenshot,omitempty"`
+	WaitFor    *batchWait `json:"wait_for,omitempty"`
+}
+
+type batchWait struct {
+	Text         string `json:"text,omitempty"`
+	Role         string `json:"role,omitempty"`
+	AutomationID string `json:"automation_id,omitempty"`
+	Timeout      int    `json:"timeout_ms,omitempty"`
 }
 
 type batchStepArgs struct {
+	Mode      string          `json:"mode,omitempty"`
+	Point     *desktop.Point  `json:"point,omitempty"`
+	Button    string          `json:"button,omitempty"`
+	Count     int             `json:"count,omitempty"`
+	Keys      []string        `json:"keys,omitempty"`
+	FocusName string          `json:"focus_name,omitempty"`
 	Op        string          `json:"op"`
 	Path      []desktop.Point `json:"path,omitempty"`
 	ElementID string          `json:"element_id,omitempty"`
@@ -38,6 +52,7 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	Mode             string      `json:"mode,omitempty"`
 	Status           string      `json:"status"`
 	InputDelivery    string      `json:"input_delivery,omitempty"`
 	Delivery         string      `json:"delivery,omitempty"`
@@ -125,7 +140,7 @@ func batch(ctx context.Context, s *state, a BatchArgs) response {
 	if len(a.Steps) > maxBatchSteps {
 		return invalid("drawing steps: 1..8")
 	}
-	if a.ObserveAfter != nil && !a.ObserveAfter.Screenshot {
+	if a.ObserveAfter != nil && (!a.ObserveAfter.Screenshot || a.ObserveAfter.WaitFor != nil) {
 		return invalid("computer_batch observe_after requires screenshot=true")
 	}
 	snap, err := s.latestSnapshot(a.SnapshotID)
@@ -203,7 +218,7 @@ func prepareBatch(ctx context.Context, snap *Snapshot, steps []batchStepArgs) ([
 	inputs := make([]desktop.Input, len(steps))
 	var totalPoints, totalDuration int
 	for i, step := range steps {
-		if step.Op != "drag" || step.ElementID != "" || step.Value != nil || step.Text != "" || step.Timeout != 0 {
+		if step.Op != "drag" || step.ElementID != "" || step.Value != nil || step.Text != "" || step.Timeout != 0 || step.hasInputArgs() {
 			return nil, desktop.Fail("invalid_argument", fmt.Sprintf("steps[%d].op must be drag", i))
 		}
 		duration, err := dragDuration(step.Path, step.Duration)
@@ -233,17 +248,41 @@ func batchArgumentError(index int, err error) error {
 }
 
 func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
+	if a.ObserveAfter != nil && a.ObserveAfter.WaitFor != nil {
+		f := a.ObserveAfter.WaitFor
+		if f.Text == "" && f.Role == "" && f.AutomationID == "" || len(f.Text) > 1024 || len(f.Role) > 128 || len(f.AutomationID) > 512 || f.Timeout < 0 || f.Timeout > 10000 {
+			return invalid("wait_for requires a filter and timeout_ms up to 10000")
+		}
+		if f.AutomationID != "" {
+			if _, ok := s.backend.(desktop.WindowManager); !ok {
+				return response{err: desktop.Fail("unsupported_operation", "automation_id")}
+			}
+		}
+	}
 	snap, err := s.latestSnapshot(a.SnapshotID)
 	if err != nil {
 		return response{err: err}
 	}
 	actions := make([]ActionArgs, len(a.Steps))
+	inputs := make([]batchInput, len(actions))
 	progress := batchProgress{actions: make([]batchStepResult, len(actions)), observeAfter: a.ObserveAfter != nil}
 	for i, step := range a.Steps {
 		if step.Path != nil || step.Duration != 0 || step.Op == "drag" {
 			return invalid("cannot mix strokes and control actions")
 		}
 		progress.actions[i] = batchStepResult{Status: "not_run", Delivery: "not_delivered"}
+		if step.Op == "click" || step.Op == "type" || step.Op == "key" {
+			in, err := step.planInput(ctx, s, snap)
+			if err != nil {
+				return response{err: batchArgumentError(i, err)}
+			}
+			inputs[i] = in
+			progress.actions[i].Mode = in.mode
+			continue
+		}
+		if step.hasInputArgs() {
+			return invalid("input arguments require click, type or key")
+		}
 		if step.Op == "read" || step.Op == "wait_text" {
 			if _, ok := s.backend.(desktop.TextReader); !ok {
 				return response{err: desktop.Fail("unsupported_operation", step.Op)}
@@ -276,16 +315,19 @@ func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
 	for i, op := range actions {
 		step := &progress.actions[i]
 		var r response
-		if op.Action == "" {
+		publish := func(receipt actionResult) {
+			step.Delivery = receipt.Delivery
+			s.reportBatchProgress(progress)
+		}
+		if inputs[i].mode != "" {
+			r = inputs[i].run(ctx, s, snap, publish)
+		} else if op.Action == "" {
 			r = batchRead(ctx, s, snap, a.Steps[i])
 			if v, ok := r.value.(textResult); ok {
 				step.Read = &v
 			}
 		} else {
-			r = runAction(ctx, s, op, snap, func(receipt actionResult) {
-				step.Delivery = receipt.Delivery
-				s.reportBatchProgress(progress)
-			})
+			r = runAction(ctx, s, op, snap, publish)
 			if receipt, ok := r.value.(actionResult); ok {
 				step.Delivery = receipt.Delivery
 				step.AlreadySatisfied = receipt.AlreadySatisfied
@@ -302,12 +344,48 @@ func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
 	if a.ObserveAfter == nil {
 		return response{value: result}
 	}
-	next := observe(ctx, s, ObserveArgs{WindowID: snap.Window.ID, Screenshot: a.ObserveAfter.Screenshot})
+	next := batchFollowUp(ctx, s, snap.Window.ID, *a.ObserveAfter)
 	result.observationErr = next.err
 	if next.err == nil {
 		result.Observation = next.value.(*Snapshot)
 	}
 	return response{value: result, image: next.image}
+}
+
+func batchFollowUp(ctx context.Context, s *state, id string, opts batchObservation) response {
+	a := ObserveArgs{WindowID: id, Screenshot: opts.Screenshot}
+	f := opts.WaitFor
+	if f == nil {
+		return observe(ctx, s, a)
+	}
+	timeout := f.Timeout
+	if timeout == 0 {
+		timeout = 5000
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Millisecond)
+	defer cancel()
+	a.Text, a.Role, a.AutomationID = f.Text, f.Role, f.AutomationID
+	probe := a
+	probe.Screenshot = false
+	for {
+		r := observe(ctx, s, probe)
+		if r.err != nil {
+			return r
+		}
+		v := r.value.(*Snapshot)
+		if v.Window.BlockedBy != "" || len(v.Elements) > 0 {
+			if a.Screenshot {
+				return observe(ctx, s, a)
+			}
+			return r
+		}
+		select {
+		case <-ctx.Done():
+			s.snapshot = nil
+			return response{err: ctx.Err()}
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
 }
 
 func batchRead(ctx context.Context, s *state, snap *Snapshot, step batchStepArgs) response {
