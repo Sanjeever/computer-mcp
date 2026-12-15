@@ -135,7 +135,7 @@ Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应
 
 ### 批量控件操作
 
-使用窗口控件树调用 `computer_batch` 可执行 1～32 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。可连续执行命令。需要判断或后续目标变化时拆分批次。Windows 可用 `read` 和 `element_id` 读取当前前 4,000 个字符，或用 `wait_text` 和 `element_id` 等待该范围出现区分大小写的 `text` 子串，`timeout_ms` 可设为 1～10,000，默认 5,000。两者在 `steps[].read` 返回结果，无输入操作。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
+使用窗口控件树调用 `computer_batch` 可执行 1～32 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。可连续执行命令。未验证的命令执行后若有新 Windows 弹窗，下一步会停止，已识别的弹窗见 `popup`。需要判断或后续目标变化时拆分批次。Windows 可用 `read` 和 `element_id` 读取当前前 4,000 个字符，或用 `wait_text` 和 `element_id` 等待该范围出现区分大小写的 `text` 子串，`timeout_ms` 可设为 1～10,000，默认 5,000。两者在 `steps[].read` 返回结果，无输入操作。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
 
 可混用控件步骤和 `click`（图片 `point`，可选 `button`、`count`）、`type`（`text`，1～4,096 字节）、`key`（`keys` 数组）。每个输入步骤指定 `mode`。`foreground` 要求窗口已就绪，键盘支持组合键，可传 `focus_name` 和 `timeout_ms`。Windows `background` 使用窗口截图坐标或原生键盘目标 `element_id`，按键限一个非修饰键。`auto` 对指定 ID 的 Windows 键盘目标和兼容窗口截图（推荐后台，或无建议且未激活）选择后台，其他情况选择物理输入。服务报告所选模式，输入步骤不会主动激活窗口或重试。用 `observe_after:{"wait_for":{"role":"button","text":"完成","timeout_ms":2000}}` 等待匹配控件，返回筛选后的观察或模态阻塞窗口。Windows 还支持 `automation_id`。超时默认 5,000 毫秒，最大 10,000 毫秒。后续观察失败保留步骤回执。
 

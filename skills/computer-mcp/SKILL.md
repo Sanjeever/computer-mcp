@@ -37,7 +37,7 @@ For predictable steps from one snapshot use `computer_batch` with up to 32 actio
 }
 ```
 
-Split at any step that changes the remaining controls or requires a decision. Batch predictable button sequences. On Windows use `read` or `wait_text` with the existing element ID and an expected `text` substring for the wait. Check the actual outcome before reporting success. A failed batch can have completed earlier steps.
+Split at any step that changes the remaining controls or requires a decision. Batch predictable button sequences. On Windows use `read` or `wait_text` with the existing element ID and an expected `text` substring for the wait. Check the actual outcome before reporting success. A failed batch can have completed earlier steps. Check `popup` before resuming and use a new observation if the dialog needs input.
 
 Mix `click` with a point, `type` with text and `key` with a keys array. Specify `mode` per input. Use `background` for uninterrupted work, `foreground` for an already active target or `auto` when physical input is authorized. Use `observe_after.wait_for` with a role or text filter to wait for a new control.
 

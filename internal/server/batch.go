@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ type batchStepResult struct {
 }
 
 type batchResult struct {
+	Popup            *popupSummary     `json:"popup,omitempty"`
 	Steps            []batchStepResult `json:"steps"`
 	StoppedAt        *int              `json:"stopped_at,omitempty"`
 	Failure          *toolFailure      `json:"error,omitempty"`
@@ -253,10 +255,8 @@ func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
 		if f.Text == "" && f.Role == "" && f.AutomationID == "" || len(f.Text) > 1024 || len(f.Role) > 128 || len(f.AutomationID) > 512 || f.Timeout < 0 || f.Timeout > 10000 {
 			return invalid("wait_for requires a filter and timeout_ms up to 10000")
 		}
-		if f.AutomationID != "" {
-			if _, ok := s.backend.(desktop.WindowManager); !ok {
-				return response{err: desktop.Fail("unsupported_operation", "automation_id")}
-			}
+		if f.AutomationID != "" && runtime.GOOS != "windows" {
+			return response{err: desktop.Fail("unsupported_operation", "automation_id")}
 		}
 	}
 	snap, err := s.latestSnapshot(a.SnapshotID)
@@ -314,6 +314,16 @@ func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
 	// 公开快照在首次派发时失效。批内保留原始引用，每步重新核对原生身份与状态。
 	for i, op := range actions {
 		step := &progress.actions[i]
+		if i > 0 && progress.actions[i-1].Delivery == "delivered_unverified" {
+			popup, err := batchPopup(s.backend, snap)
+			if err != nil {
+				r := progress.interrupted(err)
+				result := r.value.(batchResult)
+				result.Popup = popup
+				r.value = result
+				return r
+			}
+		}
 		var r response
 		publish := func(receipt actionResult) {
 			step.Delivery = receipt.Delivery
@@ -352,6 +362,41 @@ func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
 	return response{value: result, image: next.image}
 }
 
+// 命令可能打开非模态窗口。此时原窗口仍可用，继续发送下一步容易误操作。
+func batchPopup(b desktop.Backend, snap *Snapshot) (*popupSummary, error) {
+	observer, ok := b.(desktop.PopupObserver)
+	if !ok {
+		return nil, nil
+	}
+	current, err := findWindow(b, snap.Window.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	windows, err := observer.OwnedPopups(current)
+	if err != nil {
+		return nil, err
+	}
+	now := Snapshot{Window: &current}
+	now.describePopups(windows)
+	for _, p := range now.Popups {
+		if p.Modal {
+			return &p, desktop.Fail("window_blocked", p.ID)
+		}
+	}
+	if current.BlockedBy != "" {
+		return nil, desktop.Fail("window_blocked", current.BlockedBy)
+	}
+	for _, p := range now.Popups {
+		if !slices.ContainsFunc(snap.Popups, func(old popupSummary) bool { return old.ID == p.ID }) {
+			return &p, desktop.Fail("stale_snapshot", "new popup window_id="+p.ID)
+		}
+	}
+	if now.PopupsTruncated || snap.PopupsTruncated {
+		return nil, desktop.Fail("stale_snapshot", "popup list incomplete")
+	}
+	return nil, nil
+}
+
 func batchFollowUp(ctx context.Context, s *state, id string, opts batchObservation) response {
 	a := ObserveArgs{WindowID: id, Screenshot: opts.Screenshot}
 	f := opts.WaitFor
@@ -368,16 +413,27 @@ func batchFollowUp(ctx context.Context, s *state, id string, opts batchObservati
 	probe := a
 	probe.Screenshot = false
 	for {
+		if err := ctx.Err(); err != nil {
+			s.snapshot = nil
+			return response{err: err}
+		}
 		r := observe(ctx, s, probe)
 		if r.err != nil {
 			return r
 		}
 		v := r.value.(*Snapshot)
 		if v.Window.BlockedBy != "" || len(v.Elements) > 0 {
-			if a.Screenshot {
-				return observe(ctx, s, a)
+			if !a.Screenshot {
+				return r
 			}
-			return r
+			withImage := observe(ctx, s, a)
+			if withImage.err != nil {
+				return withImage
+			}
+			latest := withImage.value.(*Snapshot)
+			if latest.Window.BlockedBy != "" || len(latest.Elements) > 0 {
+				return withImage
+			}
 		}
 		select {
 		case <-ctx.Done():

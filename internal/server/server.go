@@ -57,6 +57,12 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck", "select", "expand", "collapse", "legacy_invoke", "focus", "scroll_into_view", "set_range", "legacy_select", "legacy_set_value"}
 		schema.Properties["action"].Description = c.Text("element_action")
 	}
+	if name == "computer_batch" {
+		after := schema.Properties["observe_after"]
+		for _, object := range []*jsonschema.Schema{schema.Properties["steps"].Items, after, after.Properties["wait_for"]} {
+			object.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+		}
+	}
 	mcp.AddTool(s, &mcp.Tool{Name: name, Description: c.Text(name), InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly}}, func(ctx context.Context, _ *mcp.CallToolRequest, a A) (*mcp.CallToolResult, any, error) {
 		r := e.call(ctx, name, func(ctx context.Context, s *state) response { return f(ctx, s, a) })
 		batch, isBatch := r.value.(batchResult)

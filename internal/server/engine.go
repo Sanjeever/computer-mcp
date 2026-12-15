@@ -530,8 +530,8 @@ func observe(ctx context.Context, s *state, a ObserveArgs) response {
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {
-	if (a.VisibleOnly || a.InteractiveOnly) && (runtime.GOOS != "windows" || a.Desktop || a.ScreenshotOnly) {
-		return invalid("visible_only and interactive_only require a Windows window tree")
+	if (a.VisibleOnly || a.InteractiveOnly) && runtime.GOOS != "windows" {
+		return response{err: desktop.Fail("unsupported_operation", "visible_only and interactive_only")}
 	}
 	if a.AutomationID != "" {
 		if runtime.GOOS != "windows" {
@@ -541,7 +541,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 			return invalid("automation_id requires window mode and at most 512 bytes")
 		}
 	}
-	hasSemanticFilters := a.RootID != "" || a.Text != "" || a.Role != "" || a.AutomationID != "" || a.Compact || a.MaxDepth != 0 || a.SinceSnapshotID != ""
+	hasSemanticFilters := a.RootID != "" || a.Text != "" || a.Role != "" || a.AutomationID != "" || a.Compact || a.VisibleOnly || a.InteractiveOnly || a.MaxDepth != 0 || a.SinceSnapshotID != ""
 	if a.ScreenshotOnly {
 		if a.Desktop || hasSemanticFilters {
 			return invalid("screenshot_only requires window mode without semantic filters or diffs")
@@ -613,7 +613,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		return invalid("max_elements: 1..1000; max_width: 320..2560")
 	}
 	if a.Desktop {
-		if a.RootID != "" || a.Text != "" || a.Role != "" || a.Compact || a.SinceSnapshotID != "" {
+		if a.RootID != "" || a.Text != "" || a.Role != "" || a.Compact || a.VisibleOnly || a.InteractiveOnly || a.SinceSnapshotID != "" {
 			return invalid("desktop mode does not accept semantic filters or diffs")
 		}
 		if a.WindowID != "" {

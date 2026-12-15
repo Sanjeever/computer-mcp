@@ -150,3 +150,71 @@ func TestBatchWaitForControl(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+type dialogBatchDesktop struct{ *formDesktop }
+
+func (b *dialogBatchDesktop) OwnedPopups(w desktop.Window) ([]desktop.Window, error) {
+	if b.dispatches == 0 {
+		return nil, nil
+	}
+	return []desktop.Window{{ID: "new", OwnerID: w.ID, PID: w.PID}}, nil
+}
+
+func TestBatchStopsAtNewPopup(t *testing.T) {
+	s, b, _ := setupAction(t, "set_value")
+	s.backend = &dialogBatchDesktop{&formDesktop{actionDesktop: b}}
+	b.nodes = append(b.nodes, desktop.Element{ID: "submit", Enabled: true, Name: "Open...", AvailableActions: []string{"invoke"}})
+	observe(t.Context(), s, ObserveArgs{WindowID: "w1"})
+	op := batchStepArgs{Op: "invoke", ElementID: "submit"}
+	r := batch(t.Context(), s, BatchArgs{SnapshotID: s.snapshot.ID, Steps: []batchStepArgs{op, op}})
+	requireCode(t, r, "stale_snapshot")
+	result := r.value.(batchResult)
+	if result.Popup == nil || result.Popup.ID != "new" || *result.StoppedAt != 1 || result.Steps[0].Delivery != "delivered_unverified" || b.dispatches != 1 {
+		t.Fatal(result)
+	}
+}
+
+func TestMixedInputProtocol(t *testing.T) {
+	_, b := setup()
+	cs, _ := connectBatchTest(t, b)
+	snap := batchTestObserve(t, cs)
+	step := map[string]any{"op": "click", "point": desktop.Point{X: 50, Y: 30}, "mode": "foreground"}
+	args := map[string]any{"snapshot_id": snap.ID, "steps": []any{step, map[string]any{"op": "key", "mode": "foreground", "keys": []string{"ctrl", "s"}}}, "observe_after": map[string]any{"wait_for": map[string]any{"text": "Save"}}}
+	var result batchResult
+	r := batchTestCall(t, cs, "computer_batch", args, &result)
+	if r.IsError || len(result.Steps) != 2 || result.Observation == nil || b.inputs != 2 || result.Steps[0].Mode != "foreground" {
+		t.Fatalf("mixed batch: %+v", result)
+	}
+}
+
+type emptyFollowUp struct{ *actionDesktop }
+
+func (b *emptyFollowUp) Observe(context.Context, desktop.Window, desktop.ObserveOptions) ([]desktop.Element, desktop.Truncation, error) {
+	return nil, 0, nil
+}
+
+func TestBatchWaitPreservesDeliveryOnTimeout(t *testing.T) {
+	s, b, a := setupAction(t, "invoke")
+	s.backend = &emptyFollowUp{b}
+	r := batch(t.Context(), s, BatchArgs{SnapshotID: a.SnapshotID, Steps: []batchStepArgs{{Op: "invoke", ElementID: "0"}}, ObserveAfter: &batchObservation{WaitFor: &batchWait{Text: "missing", Timeout: 5}}})
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	result := r.value.(batchResult)
+	if result.observationErr != context.DeadlineExceeded || result.Steps[0].Delivery != "delivered_unverified" || s.snapshot != nil || b.dispatches != 1 {
+		t.Fatal(result)
+	}
+}
+
+func TestBatchInputTimeoutReceipts(t *testing.T) {
+	s, b, a := setupAction(t, "invoke")
+	b.inputErr = context.DeadlineExceeded
+	s.snapshot.ImageWidth, s.snapshot.ImageHeight = 10, 10
+	b.windows[0].Active = true
+	r := batch(t.Context(), s, BatchArgs{SnapshotID: a.SnapshotID, Steps: []batchStepArgs{{Op: "invoke", ElementID: "0"}, {Op: "click", Mode: "foreground", Point: &desktop.Point{}}}})
+	requireCode(t, r, "timeout")
+	result := r.value.(batchResult)
+	if len(result.Steps) != 2 || result.Steps[0].Delivery != "delivered_unverified" || result.Steps[1].Delivery != "unknown" {
+		t.Fatal(result)
+	}
+}
