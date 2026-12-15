@@ -22,6 +22,14 @@ type textResult struct {
 }
 
 func readText(ctx context.Context, s *state, a ReadArgs) response {
+	snap, err := s.latestSnapshot(a.SnapshotID)
+	if err != nil {
+		return response{err: err}
+	}
+	return readSnapshotText(ctx, s, snap, a)
+}
+
+func readSnapshotText(ctx context.Context, s *state, snap *Snapshot, a ReadArgs) response {
 	if a.MaxChars == 0 {
 		a.MaxChars = 4000
 	}
@@ -31,10 +39,6 @@ func readText(ctx context.Context, s *state, a ReadArgs) response {
 	b, ok := s.backend.(desktop.TextReader)
 	if !ok {
 		return response{err: desktop.Fail("unsupported_operation", "computer_read")}
-	}
-	snap, err := s.latestSnapshot(a.SnapshotID)
-	if err != nil {
-		return response{err: err}
 	}
 	if err := snap.checkExpiry(); err != nil {
 		return response{err: err}

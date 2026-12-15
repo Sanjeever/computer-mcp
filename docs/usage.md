@@ -121,7 +121,7 @@ Standard Windows push buttons and auto checkboxes send a native command notifica
 
 ### Batching control actions
 
-Use `computer_batch` with a window tree for 1–8 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Keep `invoke` or `legacy_invoke` last. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
+Use `computer_batch` with a window tree for 1–32 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Consecutive commands are allowed. Split at decisions or changes to remaining targets. On Windows use `read` with `element_id` for up to 4,000 current characters or `wait_text` with `element_id`, a case-sensitive `text` substring and optional `timeout_ms` (1–10,000, default 5,000) to poll that range. Both return `steps[].read` without dispatching input. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
 
 ### Windows background messages
 

@@ -27,7 +27,7 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 ## Architecture decisions
 
-Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy buttons can expose an explicit MSAA default action. A control batch retains the original references inside one job. Each step checks the window and element again, reads back state when possible and publishes its receipt before the next step. The server reserves commands without a verifiable state for the last step. Background messages target a verified window or native child without using the physical input path.
+Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy buttons can expose an explicit MSAA default action. A control batch retains the original references inside one job. Each step checks the window and element again, reads back state when possible and publishes its receipt before the next step. A command may precede other steps. Its receipt stays unverified even if a later read succeeds. Background messages target a verified window or native child without using the physical input path.
 
 On Windows, both UIA Toggle and BM_CLICK activated the covered fixture on some runs. Standard Win32 push buttons and auto checkboxes use a bounded parent notification (BN_CLICKED) instead. Auto checkboxes set the requested state before notification. A timeout can leave a partial effect, so the server never replays the action.
 

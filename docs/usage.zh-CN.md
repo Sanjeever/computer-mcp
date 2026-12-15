@@ -127,7 +127,7 @@ Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应
 
 ### 批量控件操作
 
-使用窗口控件树调用 `computer_batch` 可执行 1～8 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。`invoke` 或 `legacy_invoke` 须放最后。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
+使用窗口控件树调用 `computer_batch` 可执行 1～32 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。可连续执行命令。需要判断或后续目标变化时拆分批次。Windows 可用 `read` 和 `element_id` 读取当前前 4,000 个字符，或用 `wait_text` 和 `element_id` 等待该范围出现区分大小写的 `text` 子串，`timeout_ms` 可设为 1～10,000，默认 5,000。两者在 `steps[].read` 返回结果，无输入操作。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
 
 ### Windows 后台消息
 

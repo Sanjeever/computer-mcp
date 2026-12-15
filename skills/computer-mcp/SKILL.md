@@ -19,7 +19,7 @@ Prefer an element's `available_actions`. On Windows use `computer_read` on a doc
 
 For one operation use `computer_action` with the latest snapshot and element IDs. Use `set_value` to replace a field and `check` or `uncheck` to request an exact state. If a Windows combo box offers `select`, provide its unique option label as `value`. For a list item select the item itself without a value.
 
-For predictable steps from one snapshot use `computer_batch` with up to eight actions. For example, replace the placeholders with current IDs.
+For predictable steps from one snapshot use `computer_batch` with up to 32 actions. For example, replace the placeholders with current IDs.
 
 ```json
 {
@@ -33,7 +33,7 @@ For predictable steps from one snapshot use `computer_batch` with up to eight ac
 }
 ```
 
-Split at any step that changes the remaining controls or requires a decision. Put an authorized `invoke` or `legacy_invoke` last. Check the actual outcome before reporting success. A failed batch can have completed earlier steps.
+Split at any step that changes the remaining controls or requires a decision. Batch predictable button sequences. On Windows use `read` or `wait_text` with the existing element ID and an expected `text` substring for the wait. Check the actual outcome before reporting success. A failed batch can have completed earlier steps.
 
 Windows `computer_background` sends explicit window messages. For a click or scroll use a point from a window capture. For typing or a single key use a supported native element. Applications may ignore these messages or take focus. When the user needs uninterrupted foreground work, avoid focus-changing actions and any physical fallback.
 
