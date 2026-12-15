@@ -1,4 +1,5 @@
 {
+  "automation_id": "Windows UIA AutomationId，区分大小写精确筛选。操作使用 element_id。筛选无结果不能说明窗口没有控件。",
   "computer_background": "Windows 专用，显式发送窗口消息，不操作物理键鼠。click 或 scroll 使用窗口截图中的点，key 或 type 使用支持的原生 element_id。应用可能忽略消息或改变焦点。检查 delivery 后重新观察，禁止自动重试。",
   "op": "click 左键单击，scroll 按 delta_x 或 delta_y 滚动，key 发送单键，type 输入 text。",
   "key": "单个非修饰键。输入字符使用 type。",

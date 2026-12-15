@@ -89,6 +89,8 @@ macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window
 
 ### 后台无障碍动作
 
+窗口控件树中的 `capabilities` 提供可操作元素数、可获取的框架名和建议方式。`partial:true` 表示筛选、深度限制或截断后的样本。差异观察的摘要基于当前完整的有界结果。Windows 可用 `automation_id` 区分大小写精确筛选 UIA 控件（最多 512 字节）。该值可能重复，操作仍使用返回的 `element_id`。
+
 Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左键单击）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`type` 需要可写原生 Edit 或 RichEdit 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表框发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
 
 Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文档、标签或字段的当前文本。读取保留快照，排除密码控件。`source` 标明 `text_pattern`、`win32`、`value` 或 `name`。`offset` 从零开始按 Unicode 码点计数。`max_chars` 默认 4000，范围 1～16000。返回 `next_offset` 时可继续读取。达到 65536 字符上限时即使 `truncated:true` 也不再提供下一页。两次读取间内容可能变化。

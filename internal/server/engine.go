@@ -22,6 +22,7 @@ import (
 const snapshotLifetime = 60 * time.Second
 
 type Snapshot struct {
+	Capabilities      *observationCapabilities `json:"capabilities,omitempty"`
 	ID                string                   `json:"snapshot_id"`
 	Window            *desktop.Window          `json:"window,omitempty"`
 	Displays          []desktop.Display        `json:"displays,omitempty"`
@@ -333,6 +334,7 @@ type ObserveArgs struct {
 	SnapshotID      string        `json:"snapshot_id,omitempty"`
 	Text            string        `json:"text,omitempty"`
 	Role            string        `json:"role,omitempty"`
+	AutomationID    string        `json:"automation_id,omitempty"`
 	Compact         bool          `json:"compact,omitempty"`
 	MaxDepth        int           `json:"max_depth,omitempty"`
 	SinceSnapshotID string        `json:"since_snapshot_id,omitempty"`
@@ -479,7 +481,15 @@ func observe(ctx context.Context, s *state, a ObserveArgs) response {
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {
-	hasSemanticFilters := a.RootID != "" || a.Text != "" || a.Role != "" || a.Compact || a.MaxDepth != 0 || a.SinceSnapshotID != ""
+	if a.AutomationID != "" {
+		if runtime.GOOS != "windows" {
+			return response{err: desktop.Fail("unsupported_operation", "automation_id")}
+		}
+		if a.Desktop || len(a.AutomationID) > 512 {
+			return invalid("automation_id requires window mode and at most 512 bytes")
+		}
+	}
+	hasSemanticFilters := a.RootID != "" || a.Text != "" || a.Role != "" || a.AutomationID != "" || a.Compact || a.MaxDepth != 0 || a.SinceSnapshotID != ""
 	if a.ScreenshotOnly {
 		if a.Desktop || hasSemanticFilters {
 			return invalid("screenshot_only requires window mode without semantic filters or diffs")
@@ -647,7 +657,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 			return invalid(fmt.Sprintf("region %+v is outside window bounds %+v; use desktop coordinates", region, w.Bounds))
 		}
 	}
-	options := desktop.ObserveOptions{Limit: a.MaxElements, RootID: a.RootID, Region: a.Region, Text: a.Text, Role: a.Role, Compact: a.Compact, MaxDepth: a.MaxDepth}
+	options := desktop.ObserveOptions{Limit: a.MaxElements, RootID: a.RootID, Region: a.Region, Text: a.Text, Role: a.Role, AutomationID: a.AutomationID, Compact: a.Compact, MaxDepth: a.MaxDepth}
 	if a.SinceSnapshotID != "" && (s.previous.Window == nil || s.previous.Window.ID != w.ID || !sameScope(s.previous.Scope, options) || s.previous.OCRRequested != a.OCR) {
 		return invalid("diff requires the same window and observation filters")
 	}
@@ -667,6 +677,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	elements = slices.Clone(elements)
 	for i := range elements {
 		elements[i].Name = clip(elements[i].Name, 512)
+		if len(elements[i].AutomationID) > 512 {
+			elements[i].AutomationID = ""
+		}
 		elements[i].Value = clip(elements[i].Value, 1024)
 		if elements[i].Password {
 			elements[i].Value = ""
@@ -679,6 +692,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	snap := &Snapshot{
 		ID: hex.EncodeToString(token), Window: &w, Elements: elements, Region: region, Scope: options,
 		Truncated: truncated != 0, TruncationReasons: truncated.Reasons(), ScreenshotOnly: a.ScreenshotOnly,
+	}
+	if !a.ScreenshotOnly && !w.Menu {
+		snap.Capabilities = describeCapabilities(snap)
 	}
 	var data []byte
 	if a.Screenshot {

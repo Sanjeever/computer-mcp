@@ -132,7 +132,7 @@ func runAction(ctx context.Context, s *state, a ActionArgs, snap *Snapshot, publ
 	if err != nil {
 		return response{err: err}
 	}
-	if now.ID != old.ID || now.Role != old.Role || now.ControlType != old.ControlType || clip(now.Name, 512) != old.Name || now.Bounds != old.Bounds ||
+	if now.ID != old.ID || now.Role != old.Role || now.ControlType != old.ControlType || old.AutomationID != "" && now.AutomationID != old.AutomationID || clip(now.Name, 512) != old.Name || now.Bounds != old.Bounds ||
 		now.Password || !now.Enabled || !slices.Contains(now.AvailableActions, a.Action) {
 		return response{err: desktop.Fail("stale_snapshot", old.ID)}
 	}

@@ -1,4 +1,5 @@
 {
+  "automation_id": "Windows UIA AutomationId, exact case-sensitive filter. Use element_id to act. A filtered miss does not mean the window lacks controls.",
   "computer_background": "Windows only. Explicitly send window messages without physical input. Use a window-capture point for click or scroll. For key or type use a supported native element_id. Effects and focus changes depend on the app. Check delivery and reobserve, never automatically repeat.",
   "op": "click (single left), scroll (delta_x or delta_y), key (one key) or type (text).",
   "key": "One non-modifier key. For characters use type.",

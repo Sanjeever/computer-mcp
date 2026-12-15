@@ -33,13 +33,14 @@ func (r Rect) Intersects(other Rect) bool {
 }
 
 type ObserveOptions struct {
-	Limit    int    `json:"limit"`
-	RootID   string `json:"root_id,omitempty"`
-	Region   *Rect  `json:"region,omitempty"`
-	Text     string `json:"text,omitempty"`
-	Role     string `json:"role,omitempty"`
-	Compact  bool   `json:"compact,omitempty"`
-	MaxDepth int    `json:"max_depth"`
+	Limit        int    `json:"limit"`
+	RootID       string `json:"root_id,omitempty"`
+	Region       *Rect  `json:"region,omitempty"`
+	Text         string `json:"text,omitempty"`
+	Role         string `json:"role,omitempty"`
+	AutomationID string `json:"automation_id,omitempty"`
+	Compact      bool   `json:"compact,omitempty"`
+	MaxDepth     int    `json:"max_depth"`
 }
 
 type Truncation uint8
@@ -73,6 +74,9 @@ func (t Truncation) Reasons() []string {
 }
 
 func (o ObserveOptions) Includes(e Element) bool {
+	if o.AutomationID != "" && o.AutomationID != e.AutomationID {
+		return false
+	}
 	if o.Region != nil && !o.Region.Intersects(e.Bounds) {
 		return false
 	}
@@ -121,6 +125,8 @@ type Element struct {
 	Parent           string   `json:"parent_id,omitempty"`
 	Role             string   `json:"role"`
 	ControlType      string   `json:"control_type,omitempty"`
+	AutomationID     string   `json:"automation_id,omitempty"`
+	Framework        string   `json:"-"`
 	Name             string   `json:"name,omitempty"`
 	Value            string   `json:"value,omitempty"`
 	Bounds           Rect     `json:"bounds"`

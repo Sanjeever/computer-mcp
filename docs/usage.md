@@ -83,6 +83,8 @@ macOS floating tool panels are listed as separate windows. Observe and interact 
 
 ### Background accessibility actions
 
+Window trees include `capabilities` with a count of actionable elements, an optional framework and a recommended method when known. `partial:true` marks a filtered, depth-limited or truncated sample. A diff summarizes the current bounded observation. On Windows use `automation_id` for a case-sensitive exact UIA filter (up to 512 bytes). IDs can repeat. Use the returned `element_id` to act.
+
 Windows `computer_background` sends window messages without moving the system pointer or injecting physical keys. Prefer advertised actions. Pass a fresh `snapshot_id` and `op`. For `click` (single left) or `scroll` (normal wheel deltas), use a `point` inside the client area of a `capture_mode:"window"` image. Screen captures and menus are ineligible. For `type`, supply `element_id` of a writable native Edit or RichEdit and `text` (1–4,096 bytes, no NUL). `key` sends one non-modifier `key` to those controls or a native list box. Use `type` for characters. No chords. The application can take focus or ignore messages. Success means `delivery:"delivered_unverified"`. After dispatch or `unknown`, observe before deciding on further input. There is no physical retry.
 
 On Windows, pass `snapshot_id` and `element_id` to `computer_read` for current document, label or field text. It preserves the snapshot and excludes password controls. `source` identifies `text_pattern`, `win32`, `value` or `name`. `offset` counts Unicode code points from zero. `max_chars` defaults to 4,000 (1–16,000). Continue at `next_offset` when present. At the 65,536-character boundary, `truncated:true` can have no continuation. Content can change between reads.

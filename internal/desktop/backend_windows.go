@@ -66,6 +66,7 @@ func New() (Backend, error) {
 	}
 	for _, property := range []w.UIA_PROPERTY_ID{
 		w.UIA_NamePropertyId, w.UIA_LocalizedControlTypePropertyId, w.UIA_BoundingRectanglePropertyId,
+		w.UIA_AutomationIdPropertyId, w.UIA_FrameworkIdPropertyId,
 		w.UIA_IsEnabledPropertyId, w.UIA_HasKeyboardFocusPropertyId, w.UIA_IsPasswordPropertyId,
 		w.UIA_ValueValuePropertyId, w.UIA_NativeWindowHandlePropertyId, w.UIA_ControlTypePropertyId,
 		w.UIA_IsInvokePatternAvailablePropertyId, w.UIA_IsExpandCollapsePatternAvailablePropertyId,
@@ -253,17 +254,25 @@ func (b *winBackend) Window(target Window, action string, r Rect) error {
 	return nil
 }
 func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
+	return filteredNode(e, id, parent, ObserveOptions{})
+}
+
+func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveOptions) (Element, error) {
 	n := Element{ID: id, Parent: parent}
 	var r w.RECT
 	var name, role w.BSTR
 	var enabled, focused, password w.BOOL
-	if err := hr(e.Get_CachedBoundingRectangle(&r)); err != nil {
-		return n, err
+	// 优先比较定向查询字段，未命中时仍遍历子控件，但跳过其余属性转换。
+	if id != "" {
+		var aid w.BSTR
+		if err := hr(e.Get_CachedAutomationId(&aid)); err != nil {
+			return n, err
+		}
+		n.AutomationID = w.BstrToStrAndFree(aid)
+		if options.AutomationID != "" && n.AutomationID != options.AutomationID {
+			return n, nil
+		}
 	}
-	if err := hr(e.Get_CachedName(&name)); err != nil {
-		return n, err
-	}
-	n.Name = w.BstrToStrAndFree(name)
 	if err := hr(e.Get_CachedLocalizedControlType(&role)); err != nil {
 		return n, err
 	}
@@ -273,6 +282,16 @@ func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
 		return n, err
 	}
 	n.ControlType = controlTypeName(kind)
+	if options.Role != "" && !strings.EqualFold(n.Role, options.Role) && !strings.EqualFold(n.ControlType, options.Role) {
+		return n, nil
+	}
+	if err := hr(e.Get_CachedBoundingRectangle(&r)); err != nil {
+		return n, err
+	}
+	if err := hr(e.Get_CachedName(&name)); err != nil {
+		return n, err
+	}
+	n.Name = w.BstrToStrAndFree(name)
 	if err := hr(e.Get_CachedIsPassword(&password)); err != nil {
 		return n, err
 	}
@@ -390,10 +409,16 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			return
 		}
 		visited[id] = true
-		n, err := cachedNode(e, id, parent)
+		n, err := filteredNode(e, id, parent, options)
 		if err != nil {
 			providerError("cached_properties", err)
 		} else if options.Includes(n) {
+			if depth == 0 {
+				var framework w.BSTR
+				if e.Get_CachedFrameworkId(&framework) >= 0 {
+					n.Framework = w.BstrToStrAndFree(framework)
+				}
+			}
 			e.AddRef()
 			b.elements[id] = e
 			out = append(out, n)

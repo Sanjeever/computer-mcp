@@ -5,6 +5,13 @@ import (
 	"testing"
 )
 
+func TestAutomationFilter(t *testing.T) {
+	e := Element{AutomationID: "Save"}
+	if !(ObserveOptions{AutomationID: "Save"}).Includes(e) || (ObserveOptions{AutomationID: "save"}).Includes(e) {
+		t.Fatal("automation id must be exact")
+	}
+}
+
 func TestMessagePoint(t *testing.T) {
 	data, err := messagePoint(w.POINT{X: -32768, Y: 32767})
 	if err != nil || data != 0x7fff8000 {

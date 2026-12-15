@@ -8,6 +8,25 @@ import (
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
 
+func TestCapabilityHints(t *testing.T) {
+	snap := &Snapshot{Window: &desktop.Window{}, Scope: desktop.ObserveOptions{MaxDepth: 64}}
+	if describeCapabilities(snap).Method != "screenshot" {
+		t.Fatal("empty complete tree")
+	}
+	snap.Scope.AutomationID = "save"
+	if got := describeCapabilities(snap); !got.Partial || got.Method != "" {
+		t.Fatal("filtered miss classified as empty tree")
+	}
+	snap.Elements = []desktop.Element{{Framework: "WPF", AvailableActions: []string{"invoke"}}}
+	if got := describeCapabilities(snap); got.Method != "accessibility" || got.Framework != "WPF" || got.Actionable != 1 {
+		t.Fatal(got)
+	}
+	snap.Window.BlockedBy = "dialog"
+	if describeCapabilities(snap).Method != "inspect_dialog" {
+		t.Fatal("missed modal")
+	}
+}
+
 func TestObservationDiffAfterInput(t *testing.T) {
 	s, b := setup()
 	ctx := context.Background()
