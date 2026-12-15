@@ -1,0 +1,4 @@
+interface:
+  display_name: "Computer MCP"
+  short_description: "Read and operate native Windows and macOS applications"
+  default_prompt: "Use $computer-mcp to inspect the specified window and identify the available controls."

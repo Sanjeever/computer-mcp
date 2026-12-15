@@ -48,6 +48,8 @@ On macOS, grant the host or executable shown by System Settings **Accessibility*
 
 ## Tools
 
+For forms, use `computer_batch` to run up to eight control actions. On Windows, `computer_read` extracts control text and `computer_background` sends explicit window messages. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) is included in the launcher package. Install that folder in your client's skills directory to enable it.
+
 Call `computer_status` to check access. List windows with `computer_window`, then pass an exact `window_id` to `computer_observe`. Use `computer_action` for a control's `available_actions` without activating the window. For physical input, activate the target and observe it again. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
 
 [User guide](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md) · [Development and release](https://github.com/Sanjeever/computer-mcp/blob/main/docs/development.md) · [Releases](https://github.com/Sanjeever/computer-mcp/releases) · [MIT license](https://github.com/Sanjeever/computer-mcp/blob/main/LICENSE)
