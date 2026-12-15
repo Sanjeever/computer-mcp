@@ -119,6 +119,15 @@ type Window struct {
 	Menu             bool   `json:"menu,omitempty"`
 	BlockedBy        string `json:"blocked_by,omitempty"`
 	OwnerID          string `json:"-"`
+	ClassName        string `json:"class_name,omitempty"`
+	Minimized        bool   `json:"minimized,omitempty"`
+	Maximized        bool   `json:"maximized,omitempty"`
+	Topmost          bool   `json:"topmost,omitempty"`
+}
+
+type WindowManager interface {
+	LookupWindow(id string, includeMinimized bool) (Window, error)
+	ListWindows(includeMinimized bool) ([]Window, error)
 }
 type Element struct {
 	ID               string   `json:"element_id"`

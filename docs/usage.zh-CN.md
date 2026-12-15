@@ -87,6 +87,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 `computer_window` 最多列出 512 个可见、非最小化的应用窗口。`by_app` 忽略大小写精确匹配返回的 `app` 或已有的 `app_id`，`by_title` 忽略大小写匹配标题子串。可组合筛选条件以缩小列表范围。`activate` 和 `move` 要求唯一匹配，或单独提供精确 `window_id`。多个匹配返回 `ambiguous_window`。窗口 ID 是原生窗口身份的不透明引用，窗口在改名后仍可枚举时，ID 保持稳定。
 
+Windows 列表传 `include_minimized:true` 可查找最小化窗口。`minimize`、`maximize`、`restore`、`show_noactivate`、`topmost`、`not_topmost`、`close` 的筛选范围包括最小化窗口，建议使用精确 ID。返回的窗口在对应状态为真时包含 `minimized`、`maximized`、`topmost`。可用 `show_noactivate` 请求恢复窗口且不主动激活，再重新观察。`close` 投递关闭请求后返回 `delivered_unverified`，请检查后续提示或取消情况。
+
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
 
 ### 控件筛选与文本读取

@@ -81,6 +81,8 @@ Start with `computer_window({"action":"list"})`, then call `computer_observe` wi
 
 `computer_window` lists up to 512 visible, non-minimized application windows. Use the returned `app` or `app_id` when present for `by_app` (case-insensitive exact match) and a case-insensitive title substring for `by_title`. Combine these filters to narrow a list. For `activate` and `move`, select a unique match or supply an exact `window_id` by itself. Multiple matches return `ambiguous_window`. Window IDs are opaque references to native identity and survive title changes while the window remains discoverable.
 
+On Windows set `include_minimized:true` on list to find minimized windows. The actions `minimize`, `maximize`, `restore`, `show_noactivate`, `topmost`, `not_topmost` and `close` include minimized windows in selector matching. Prefer an exact ID. Check `minimized`, `maximized` and `topmost` on the returned window (true flags only). Use `show_noactivate` to request a normal window without activation before observing it. `close` posts a close request and returns `delivered_unverified`. Check for prompts or cancellation.
+
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
 
 ### Finding controls and reading text

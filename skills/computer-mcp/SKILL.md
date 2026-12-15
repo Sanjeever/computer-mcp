@@ -10,6 +10,7 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 ## Choose a target
 
 - Use a provided window ID or filter `computer_window` with `action:"list"` and `by_app` or `by_title`. Resolve ambiguity before acting.
+- On Windows, list with `include_minimized:true` if needed. Request `show_noactivate` before observing a minimized window. A `close` receipt confirms the request, so check whether a prompt appeared.
 - Start with `computer_observe` on that exact window. Use `compact:true` or a relevant `role`, `text` or Windows `automation_id` filter. A partial or truncated tree can miss targets. Narrow the search or use a subtree before concluding that a control is unavailable.
 - Inspect `blocked_by`, `input_restriction` and `cloaked` before sending input. Follow a verified dialog by its own ID. Do not change permissions or dismiss a consent prompt on behalf of the user.
 

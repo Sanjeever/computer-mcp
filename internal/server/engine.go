@@ -226,6 +226,13 @@ func (j *job) interrupted(err error) response {
 	return response{err: err}
 }
 func findWindow(b desktop.Backend, id string, active bool) (desktop.Window, error) {
+	if manager, ok := b.(desktop.WindowManager); ok && id != "" {
+		w, err := manager.LookupWindow(id, false)
+		if err != nil || !active || w.Active && w.BlockedBy == "" {
+			return w, err
+		}
+		// 失败时才枚举窗口，为调用方保留前台窗口诊断。
+	}
 	windows, err := b.Windows()
 	if err != nil {
 		return desktop.Window{}, err
@@ -315,12 +322,13 @@ func imagePoint(s *Snapshot, p desktop.Point) (desktop.Point, error) {
 
 type StatusArgs struct{}
 type WindowArgs struct {
-	Action   string        `json:"action"`
-	WindowID string        `json:"window_id,omitempty"`
-	ByApp    string        `json:"by_app,omitempty"`
-	ByTitle  string        `json:"by_title,omitempty"`
-	Timeout  int           `json:"timeout_ms,omitempty"`
-	Bounds   *desktop.Rect `json:"bounds,omitempty"`
+	IncludeMinimized bool          `json:"include_minimized,omitempty"`
+	Action           string        `json:"action"`
+	WindowID         string        `json:"window_id,omitempty"`
+	ByApp            string        `json:"by_app,omitempty"`
+	ByTitle          string        `json:"by_title,omitempty"`
+	Timeout          int           `json:"timeout_ms,omitempty"`
+	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
 	Desktop         bool          `json:"desktop,omitempty"`
@@ -407,6 +415,14 @@ func status(ctx context.Context, s *state, _ StatusArgs) response {
 	return response{value: v, err: err}
 }
 func window(ctx context.Context, s *state, a WindowArgs) response {
+	manager, managed := s.backend.(desktop.WindowManager)
+	extended := slices.Contains([]string{"restore", "minimize", "maximize", "show_noactivate", "close", "topmost", "not_topmost"}, a.Action)
+	if a.IncludeMinimized && a.Action != "list" {
+		return invalid("include_minimized requires list")
+	}
+	if !managed && (extended || a.IncludeMinimized) {
+		return response{err: desktop.Fail("unsupported_operation", "Windows window management")}
+	}
 	if a.Timeout < 0 || a.Timeout > 10000 || (a.Timeout != 0 && a.Action != "activate") {
 		return invalid("timeout_ms: 1..10000, for activate only")
 	}
@@ -417,21 +433,33 @@ func window(ctx context.Context, s *state, a WindowArgs) response {
 		if a.WindowID != "" || a.Bounds != nil {
 			return invalid("list does not accept window_id or bounds")
 		}
-		v, err := s.backend.Windows()
+		var v []desktop.Window
+		var err error
+		if a.IncludeMinimized {
+			v, err = manager.ListWindows(true)
+		} else {
+			v, err = s.backend.Windows()
+		}
 		v = selectWindows(v, a.ByApp, a.ByTitle)
 		return response{value: map[string]any{"windows": v}, err: err}
 	}
-	if (a.WindowID == "" && a.ByApp == "" && a.ByTitle == "") || (a.Action != "activate" && a.Action != "move") {
-		return invalid("action must be list, activate or move; a window target is required for mutations")
+	if (a.WindowID == "" && a.ByApp == "" && a.ByTitle == "") || (!extended && a.Action != "activate" && a.Action != "move") {
+		return invalid("valid window operation and target required")
 	}
 	if a.Action == "move" && (a.Bounds == nil || !a.Bounds.Valid()) {
 		return invalid("valid bounds required")
 	}
-	if a.Action == "activate" && a.Bounds != nil {
-		return invalid("activate does not accept bounds")
+	if a.Action != "move" && a.Bounds != nil {
+		return invalid("bounds require move")
 	}
 	if a.WindowID == "" {
-		all, err := s.backend.Windows()
+		var all []desktop.Window
+		var err error
+		if extended {
+			all, err = manager.ListWindows(true)
+		} else {
+			all, err = s.backend.Windows()
+		}
 		if err != nil {
 			return response{err: err}
 		}
@@ -444,8 +472,17 @@ func window(ctx context.Context, s *state, a WindowArgs) response {
 		}
 		a.WindowID = matches[0].ID
 	}
-	w, err := findWindow(s.backend, a.WindowID, false)
+	var w desktop.Window
+	var err error
+	if extended {
+		w, err = manager.LookupWindow(a.WindowID, true)
+	} else {
+		w, err = findWindow(s.backend, a.WindowID, false)
+	}
 	if err != nil {
+		return response{err: err}
+	}
+	if err := ctx.Err(); err != nil {
 		return response{err: err}
 	}
 	r := desktop.Rect{}
@@ -460,7 +497,14 @@ func window(ctx context.Context, s *state, a WindowArgs) response {
 	if err = s.backend.Window(w, a.Action, r); err != nil {
 		return response{err: err}
 	}
-	w, err = findWindow(s.backend, a.WindowID, false)
+	if a.Action == "close" {
+		return response{value: map[string]any{"window_id": w.ID, "delivery": "delivered_unverified"}}
+	}
+	if extended {
+		w, err = manager.LookupWindow(a.WindowID, true)
+	} else {
+		w, err = findWindow(s.backend, a.WindowID, false)
+	}
 	return response{value: w, err: err}
 }
 func selectWindows(windows []desktop.Window, app, title string) []desktop.Window {

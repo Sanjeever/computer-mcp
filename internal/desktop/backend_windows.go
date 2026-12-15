@@ -156,19 +156,23 @@ func winRect(r w.RECT) Rect {
 }
 
 type windowEnumeration struct {
-	self    windowsAccess
-	access  map[uint32]windowsAccess
-	windows []Window
-	active  w.HWND
+	includeMinimized bool
+	self             windowsAccess
+	access           map[uint32]windowsAccess
+	windows          []Window
+	active           w.HWND
 }
 
 var enumerationMu sync.Mutex
 var activeEnumeration *windowEnumeration
 
 var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr {
-	result := activeEnumeration
-	h := w.HWND(handle)
-	if w.IsWindowVisible(h) == 0 || w.IsIconic(h) != 0 {
+	return activeEnumeration.collect(w.HWND(handle))
+})
+
+func (result *windowEnumeration) collect(h w.HWND) uintptr {
+	minimized := w.IsIconic(h) != 0
+	if w.IsWindowVisible(h) == 0 || minimized && !result.includeMinimized {
 		return 1
 	}
 	var r w.RECT
@@ -192,6 +196,13 @@ var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr
 		app = filepath.Base(syscall.UTF16ToString(path[:size]))
 	}
 	window := Window{ID: id, PID: int(pid), App: app, Title: syscall.UTF16ToString(buf[:n]), Bounds: winRect(r), Active: h == result.active}
+	var class [256]uint16
+	w.GetClassNameW(h, &class[0], int32(len(class)))
+	window.ClassName = syscall.UTF16ToString(class[:])
+	window.Minimized = minimized
+	window.Maximized = w.IsZoomed(h) != 0
+	style, _ := w.GetWindowLongPtrW(h, w.GWL_EXSTYLE)
+	window.Topmost = style&uintptr(w.WS_EX_TOPMOST) != 0
 	access, known := result.access[pid]
 	if !known {
 		access = processAccess(process)
@@ -217,12 +228,35 @@ var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr
 		return 0
 	}
 	return 1
-})
+}
+
+func newWindowEnumeration(includeMinimized bool) *windowEnumeration {
+	return &windowEnumeration{includeMinimized: includeMinimized, windows: []Window{}, active: w.GetForegroundWindow(), self: processAccess(w.GetCurrentProcess()), access: make(map[uint32]windowsAccess)}
+}
+
+func (b *winBackend) LookupWindow(id string, includeMinimized bool) (Window, error) {
+	h, err := hwnd(id)
+	if err != nil {
+		return Window{}, err
+	}
+	if w.GetAncestor(h, w.GA_ROOT) != h {
+		return Window{}, Fail("window_not_found", id)
+	}
+	r := newWindowEnumeration(includeMinimized)
+	r.collect(h)
+	if len(r.windows) != 1 || r.windows[0].ID != id {
+		return Window{}, Fail("window_not_found", id)
+	}
+	return r.windows[0], nil
+}
 
 func (b *winBackend) Windows() ([]Window, error) {
+	return b.ListWindows(false)
+}
+func (b *winBackend) ListWindows(includeMinimized bool) ([]Window, error) {
 	enumerationMu.Lock()
 	defer enumerationMu.Unlock()
-	result := &windowEnumeration{windows: []Window{}, active: w.GetForegroundWindow(), self: processAccess(w.GetCurrentProcess()), access: make(map[uint32]windowsAccess)}
+	result := newWindowEnumeration(includeMinimized)
 	activeEnumeration = result
 	defer func() { activeEnumeration = nil }()
 	ok, err := w.EnumWindows(windowCallback, 0)
@@ -247,6 +281,29 @@ func (b *winBackend) Window(target Window, action string, r Rect) error {
 			return Fail("activation_failed", fmt.Sprintf("Windows denied foreground activation; target_window_id=%s; foreground_window_id=%s", target.ID, windowID(w.GetForegroundWindow())))
 		}
 		return nil
+	}
+	switch action {
+	case "minimize", "maximize", "restore", "show_noactivate":
+		cmd := map[string]w.SHOW_WINDOW_CMD{"minimize": w.SW_MINIMIZE, "maximize": w.SW_MAXIMIZE, "restore": w.SW_RESTORE, "show_noactivate": w.SW_SHOWNOACTIVATE}[action]
+		w.ShowWindow(h, cmd)
+		return nil
+	case "close":
+		if ok, code := w.PostMessageW(h, w.WM_CLOSE, 0, 0); ok == 0 {
+			return Fail("native_error", "WM_CLOSE: "+code.Error())
+		}
+		return nil
+	case "topmost", "not_topmost":
+		order := w.HWND_TOPMOST
+		if action == "not_topmost" {
+			order = w.HWND_NOTOPMOST
+		}
+		if ok, code := w.SetWindowPos(h, order, 0, 0, 0, 0, w.SWP_NOMOVE|w.SWP_NOSIZE|w.SWP_NOACTIVATE); ok == 0 {
+			return Fail("native_error", code.Error())
+		}
+		return nil
+	case "move":
+	default:
+		return Fail("unsupported_operation", action)
 	}
 	ok, code := w.SetWindowPos(h, 0, int32(r.X), int32(r.Y), int32(r.Width), int32(r.Height), w.SWP_NOZORDER|w.SWP_NOACTIVATE)
 	if ok == 0 {
