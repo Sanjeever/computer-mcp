@@ -20,7 +20,7 @@
   "active": "要求目标窗口已激活才匹配成功。",
   "focused": "要求已激活的目标窗口内存在聚焦的无障碍元素。",
   "root_id": "观察 snapshot_id 中该元素的子树，要求当前有效的窗口快照。",
-  "role": "按原生无障碍角色筛选，忽略大小写精确匹配。",
+  "role": "按原生角色或 Windows control_type（如 button、check_box、list_item）筛选，忽略大小写精确匹配。",
   "compact": "省略无名称、无值且未聚焦的结构容器，继续遍历其后代。",
   "max_depth": "观察根节点下的最大遍历深度，1～64，默认 64；未完成时报告截断。",
   "since_snapshot_id": "与同一窗口的最新观察比较差异，要求筛选条件、元素预算和 OCR 设置相同。用变化元素、removed_element_ids 和 element_order 重建结果。输入须使用新 snapshot_id。任一观察截断时 diff_complete=false。",

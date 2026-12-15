@@ -20,7 +20,7 @@
   "active": "Require the target window to be active before matching.",
   "focused": "Require a focused accessibility element in the active target window.",
   "root_id": "Observe the subtree rooted at this element from snapshot_id. Requires a current window snapshot.",
-  "role": "Filter accessibility elements by native role, case-insensitive exact match.",
+  "role": "Match the native role or Windows control_type (e.g. button, check_box, list_item) exactly, ignoring case.",
   "compact": "Omit unnamed, empty, unfocused structural containers while retaining their descendants.",
   "max_depth": "Maximum traversal depth below the observation root, 1..64; default 64. Reports truncation.",
   "since_snapshot_id": "Diff against the latest observation of the same window with identical filters, element budget and OCR setting. Apply changed elements, removed_element_ids and element_order to reconstruct the result. Use the new snapshot_id for input. diff_complete=false means either observation was truncated.",

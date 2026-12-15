@@ -108,7 +108,7 @@ func action(ctx context.Context, s *state, a ActionArgs) response {
 	if err != nil {
 		return response{err: err}
 	}
-	if now.ID != old.ID || now.Role != old.Role || clip(now.Name, 512) != old.Name || now.Bounds != old.Bounds ||
+	if now.ID != old.ID || now.Role != old.Role || now.ControlType != old.ControlType || clip(now.Name, 512) != old.Name || now.Bounds != old.Bounds ||
 		now.Password || !now.Enabled || !slices.Contains(now.AvailableActions, a.Action) {
 		return response{err: desktop.Fail("stale_snapshot", old.ID)}
 	}

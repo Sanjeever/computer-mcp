@@ -254,6 +254,11 @@ func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
 		return n, err
 	}
 	n.Role = w.BstrToStrAndFree(role)
+	var kind w.UIA_CONTROLTYPE_ID
+	if err := hr(e.Get_CachedControlType(&kind)); err != nil {
+		return n, err
+	}
+	n.ControlType = controlTypeName(kind)
 	if err := hr(e.Get_CachedIsPassword(&password)); err != nil {
 		return n, err
 	}
@@ -278,7 +283,7 @@ func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
 			w.VariantClear(&v)
 		}
 		if id != "" {
-			cachedActions(e, &n, readable)
+			cachedActions(e, &n, readable, kind)
 		}
 	}
 	return n, nil

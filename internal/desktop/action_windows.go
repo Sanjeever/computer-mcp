@@ -19,11 +19,23 @@ func cachedBool(e *w.IUIAutomationElement, property w.UIA_PROPERTY_ID, want bool
 	return v.Vt == w.VT_BOOL && (*v.BoolVal() != 0) == want
 }
 
-func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool) {
-	var kind w.UIA_CONTROLTYPE_ID
-	if e.Get_CachedControlType(&kind) < 0 {
-		return
+// UIA 标准控件类型从 Button 开始连续编号。保留原生 role 供显示。
+func controlTypeName(kind w.UIA_CONTROLTYPE_ID) string {
+	names := [...]string{
+		"button", "calendar", "check_box", "combo_box", "edit", "hyperlink", "image", "list_item",
+		"list", "menu", "menu_bar", "menu_item", "progress_bar", "radio_button", "scroll_bar", "slider",
+		"spinner", "status_bar", "tab", "tab_item", "text", "tool_bar", "tool_tip", "tree", "tree_item",
+		"custom", "group", "thumb", "data_grid", "data_item", "document", "split_button", "window",
+		"pane", "header", "header_item", "table", "title_bar", "separator", "semantic_zoom", "app_bar",
 	}
+	i := int(kind) - int(w.UIA_ButtonControlTypeId)
+	if i < 0 || i >= len(names) {
+		return ""
+	}
+	return names[i]
+}
+
+func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.UIA_CONTROLTYPE_ID) {
 	if kind == w.UIA_EditControlTypeId {
 		if n.Enabled && readable && utf8.RuneCountInString(n.Value) <= 1024 &&
 			cachedBool(e, w.UIA_IsValuePatternAvailablePropertyId, true) &&

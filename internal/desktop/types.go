@@ -76,14 +76,18 @@ func (o ObserveOptions) Includes(e Element) bool {
 	if o.Region != nil && !o.Region.Intersects(e.Bounds) {
 		return false
 	}
-	if o.Role != "" && !strings.EqualFold(e.Role, o.Role) {
+	if o.Role != "" && !strings.EqualFold(e.Role, o.Role) && !strings.EqualFold(e.ControlType, o.Role) {
 		return false
 	}
 	if o.Text != "" && !strings.Contains(e.Name, o.Text) && (e.Password || !strings.Contains(e.Value, o.Text)) {
 		return false
 	}
 	if o.Compact && e.Name == "" && e.Value == "" && !e.Focused {
-		switch strings.ToLower(e.Role) {
+		role := e.ControlType
+		if role == "" {
+			role = e.Role
+		}
+		switch strings.ToLower(role) {
 		case "group", "pane", "axgroup", "axlayoutarea", "axscrollarea":
 			return false
 		}
@@ -108,6 +112,7 @@ type Element struct {
 	ID               string   `json:"element_id"`
 	Parent           string   `json:"parent_id,omitempty"`
 	Role             string   `json:"role"`
+	ControlType      string   `json:"control_type,omitempty"`
 	Name             string   `json:"name,omitempty"`
 	Value            string   `json:"value,omitempty"`
 	Bounds           Rect     `json:"bounds"`
