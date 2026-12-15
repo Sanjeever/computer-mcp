@@ -70,7 +70,7 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 | `computer_key`     | Send one keyboard chord                                   |
 | `computer_scroll`  | Scroll at a snapshot image point                          |
 | `computer_drag`    | Straight or continuous path drag in snapshot image points |
-| `computer_batch`   | Draw consecutive strokes from one window screenshot       |
+| `computer_batch`   | Run control actions or draw consecutive strokes           |
 | `computer_wait`    | Wait for a window or matching accessibility text          |
 
 Start with `computer_window({"action":"list"})`, then call `computer_observe` with an exact `window_id`. Background observation and accessibility actions need no activation or screenshot. For physical window input, activate the target and observe it again. Screenshot coordinates use the returned image, with `(0, 0)` at its top left. `region` and window bounds use desktop coordinates: logical points on macOS, DPI-aware pixels on Windows. The server converts between these spaces.
@@ -80,6 +80,8 @@ Start with `computer_window({"action":"list"})`, then call `computer_observe` wi
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
 
 ### Background accessibility actions
+
+Use `computer_batch` with a window tree for 1–8 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Keep `invoke` or `legacy_invoke` last. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
 
 Windows advertises `select` on supported list items, tabs, tree items and radio buttons. Select the item itself without a value. This can replace an existing selection. Use `expand` or `collapse` on supported tree items and combo boxes. These actions read back `selected` or `expanded`. A button offering `legacy_invoke` uses the MSAA default action and returns `delivered_unverified`. Opening a list can change focus.
 

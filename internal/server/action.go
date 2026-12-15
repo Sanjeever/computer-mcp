@@ -52,48 +52,68 @@ func (a ActionArgs) satisfied(e desktop.Element) bool {
 	return false
 }
 
-func action(ctx context.Context, s *state, a ActionArgs) response {
+func (a ActionArgs) validate() error {
 	if a.ElementID == "" || a.SnapshotID == "" {
-		return invalid("snapshot_id and element_id required")
+		return desktop.Fail("invalid_argument", "snapshot_id and element_id required")
 	}
-	var value string
 	switch a.Action {
 	case "set_value":
 		if a.Value == nil || strings.ContainsRune(*a.Value, 0) {
-			return invalid("set_value requires value without NUL")
+			return desktop.Fail("invalid_argument", "set_value requires value without NUL")
 		}
-		value = *a.Value
 		units := 0
-		for _, r := range value {
+		for _, r := range *a.Value {
 			units += utf16.RuneLen(r)
 			if units > 1024 {
-				return invalid("value exceeds 1024 UTF-16 units")
+				return desktop.Fail("invalid_argument", "value exceeds 1024 UTF-16 units")
 			}
 		}
 	case "invoke", "legacy_invoke", "check", "uncheck", "select", "expand", "collapse":
 		if a.Value != nil {
-			return invalid("value requires set_value")
+			return desktop.Fail("invalid_argument", "value requires set_value")
 		}
 	default:
-		return invalid("unknown accessibility action")
+		return desktop.Fail("invalid_argument", "unknown accessibility action")
+	}
+	return nil
+}
+
+func action(ctx context.Context, s *state, a ActionArgs) response {
+	if err := a.validate(); err != nil {
+		return response{err: err}
 	}
 	snap, err := s.latestSnapshot(a.SnapshotID)
 	if err != nil {
 		return response{err: err}
 	}
+	return runAction(ctx, s, a, snap, s.publishAction)
+}
+
+func (a ActionArgs) target(snap *Snapshot) (desktop.Element, error) {
 	if err := snap.checkExpiry(); err != nil {
-		return response{err: err}
+		return desktop.Element{}, err
 	}
 	if snap.Window == nil || snap.Window.Menu || snap.ScreenshotOnly {
-		return invalid("computer_action requires a window accessibility snapshot")
+		return desktop.Element{}, desktop.Fail("invalid_argument", "computer_action requires a window accessibility snapshot")
 	}
 	i := slices.IndexFunc(snap.Elements, func(e desktop.Element) bool { return e.ID == a.ElementID })
 	if i < 0 {
-		return response{err: desktop.Fail("stale_snapshot", a.ElementID)}
+		return desktop.Element{}, desktop.Fail("stale_snapshot", a.ElementID)
 	}
 	old := snap.Elements[i]
+	if !old.Enabled || old.Password || !slices.Contains(old.AvailableActions, a.Action) {
+		return desktop.Element{}, desktop.Fail("action_unavailable", a.Action)
+	}
+	return old, nil
+}
+
+func runAction(ctx context.Context, s *state, a ActionArgs, snap *Snapshot, publish func(actionResult)) response {
+	old, err := a.target(snap)
+	if err != nil {
+		return response{err: err}
+	}
 	b, ok := s.backend.(desktop.ActionBackend)
-	if !ok || !old.Enabled || old.Password || !slices.Contains(old.AvailableActions, a.Action) {
+	if !ok {
 		return response{err: desktop.Fail("action_unavailable", a.Action)}
 	}
 	desktop.ReportStage(ctx, "window_list")
@@ -132,17 +152,21 @@ func action(ctx context.Context, s *state, a ActionArgs) response {
 		// Publish before the final cancellation check so a timeout cannot report
 		// not_delivered while the worker is about to enter a native mutation.
 		result.Delivery = "unknown"
-		s.publishAction(result)
+		publish(result)
 		if err := ctx.Err(); err != nil {
 			return response{err: err}
 		}
 		s.snapshot = nil
 		desktop.ReportStage(ctx, "action_dispatch")
+		var value string
+		if a.Value != nil {
+			value = *a.Value
+		}
 		if err := b.PerformAction(ctx, old.ID, a.Action, value); err != nil {
 			return response{value: result, err: err}
 		}
 		result.Delivery = "delivered_unverified"
-		s.publishAction(result)
+		publish(result)
 		if a.Action != "invoke" && a.Action != "legacy_invoke" {
 			desktop.ReportStage(ctx, "action_verify")
 			if err := a.verify(ctx, b, w, old); err != nil {
@@ -156,7 +180,7 @@ func action(ctx context.Context, s *state, a ActionArgs) response {
 	}
 	// Follow the original window, never the user's foreground window.
 	result.observing = true
-	s.publishAction(result)
+	publish(result)
 	next := observe(ctx, s, ObserveArgs{WindowID: w.ID, Screenshot: a.ObserveAfter.Screenshot})
 	if next.err != nil {
 		result.observationErr = next.err

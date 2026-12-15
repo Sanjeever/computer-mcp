@@ -76,7 +76,7 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 | `computer_key`     | 发送一组组合键                     |
 | `computer_scroll`  | 在快照图片坐标处滚动               |
 | `computer_drag`    | 在快照图片坐标中直线或连续路径拖动 |
-| `computer_batch`   | 使用同一张窗口截图连续绘制多笔     |
+| `computer_batch`   | 批量操作控件或连续绘制多笔         |
 | `computer_wait`    | 等待窗口或无障碍文本匹配           |
 
 先调用 `computer_window({"action":"list"})`，再将准确的 `window_id` 传给 `computer_observe`。后台观察与无障碍动作无需激活窗口或截图。需要向窗口发送物理输入时，先激活目标再重新观察。截图坐标相对于返回图片，左上角为 `(0, 0)`。`region` 和窗口边界使用桌面坐标，macOS 为逻辑点，Windows 为 DPI 感知像素，由服务完成转换。
@@ -86,6 +86,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
 
 ### 后台无障碍动作
+
+使用窗口控件树调用 `computer_batch` 可执行 1～8 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。`invoke` 或 `legacy_invoke` 须放最后。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
 
 Windows 在支持的列表项、选项卡、树项和单选按钮上提供 `select`。直接选择项目，无需传值，可能替换已有选择。支持的树项和组合框提供 `expand` 和 `collapse`。这些操作回读 `selected` 或 `expanded`。提供 `legacy_invoke` 的按钮使用 MSAA 默认动作，返回 `delivered_unverified`。展开列表可能改变焦点。
 

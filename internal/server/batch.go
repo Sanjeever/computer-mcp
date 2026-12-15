@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
@@ -20,18 +21,22 @@ type BatchArgs struct {
 }
 
 type batchObservation struct {
-	Screenshot bool `json:"screenshot"`
+	Screenshot bool `json:"screenshot,omitempty"`
 }
 
 type batchStepArgs struct {
-	Op       string          `json:"op"`
-	Path     []desktop.Point `json:"path"`
-	Duration int             `json:"duration_ms,omitempty"`
+	Op        string          `json:"op"`
+	Path      []desktop.Point `json:"path,omitempty"`
+	ElementID string          `json:"element_id,omitempty"`
+	Value     *string         `json:"value,omitempty"`
+	Duration  int             `json:"duration_ms,omitempty"`
 }
 
 type batchStepResult struct {
-	Status        string `json:"status"`
-	InputDelivery string `json:"input_delivery"`
+	Status           string `json:"status"`
+	InputDelivery    string `json:"input_delivery,omitempty"`
+	Delivery         string `json:"delivery,omitempty"`
+	AlreadySatisfied bool   `json:"already_satisfied,omitempty"`
 }
 
 type batchResult struct {
@@ -45,6 +50,7 @@ type batchResult struct {
 }
 
 type batchProgress struct {
+	actions      []batchStepResult
 	total        int
 	completed    int
 	dispatching  bool
@@ -52,6 +58,18 @@ type batchProgress struct {
 }
 
 func (p batchProgress) interrupted(err error) response {
+	if p.actions != nil {
+		r := batchResult{Steps: slices.Clone(p.actions)}
+		if p.completed < len(r.Steps) {
+			r.StoppedAt = &p.completed
+			r.Steps[p.completed].Status = "failed"
+			return response{value: r, err: err}
+		}
+		if p.observeAfter {
+			r.observationErr = err
+		}
+		return response{value: r}
+	}
 	if p.completed < p.total {
 		delivery := "not_sent"
 		if p.dispatching {
@@ -68,6 +86,7 @@ func (p batchProgress) interrupted(err error) response {
 
 func (s *state) reportBatchProgress(progress batchProgress) {
 	if s.batchProgress != nil {
+		progress.actions = slices.Clone(progress.actions)
 		s.batchProgress.Store(&progress)
 	}
 }
@@ -93,6 +112,9 @@ func batchStopped(total, index int, delivery string, err error) response {
 func batch(ctx context.Context, s *state, a BatchArgs) response {
 	if len(a.Steps) == 0 || len(a.Steps) > maxBatchSteps {
 		return invalid(fmt.Sprintf("steps: 1..%d", maxBatchSteps))
+	}
+	if a.Steps[0].Op != "drag" {
+		return actionBatch(ctx, s, a)
 	}
 	if a.ObserveAfter != nil && !a.ObserveAfter.Screenshot {
 		return invalid("computer_batch observe_after requires screenshot=true")
@@ -172,7 +194,7 @@ func prepareBatch(ctx context.Context, snap *Snapshot, steps []batchStepArgs) ([
 	inputs := make([]desktop.Input, len(steps))
 	var totalPoints, totalDuration int
 	for i, step := range steps {
-		if step.Op != "drag" {
+		if step.Op != "drag" || step.ElementID != "" || step.Value != nil {
 			return nil, desktop.Fail("invalid_argument", fmt.Sprintf("steps[%d].op must be drag", i))
 		}
 		duration, err := dragDuration(step.Path, step.Duration)
@@ -199,4 +221,59 @@ func batchArgumentError(index int, err error) error {
 		return desktop.Fail(code, fmt.Sprintf("steps[%d]: %s", index, detail))
 	}
 	return err
+}
+
+func actionBatch(ctx context.Context, s *state, a BatchArgs) response {
+	snap, err := s.latestSnapshot(a.SnapshotID)
+	if err != nil {
+		return response{err: err}
+	}
+	actions := make([]ActionArgs, len(a.Steps))
+	progress := batchProgress{actions: make([]batchStepResult, len(actions)), observeAfter: a.ObserveAfter != nil}
+	for i, step := range a.Steps {
+		if step.Path != nil || step.Duration != 0 || step.Op == "drag" {
+			return invalid("cannot mix strokes and control actions")
+		}
+		if (step.Op == "invoke" || step.Op == "legacy_invoke") && i != len(actions)-1 {
+			return invalid("unverified command must be last")
+		}
+		op := ActionArgs{SnapshotID: a.SnapshotID, ElementID: step.ElementID, Action: step.Op, Value: step.Value}
+		if err := op.validate(); err != nil {
+			return response{err: batchArgumentError(i, err)}
+		}
+		if _, err := op.target(snap); err != nil {
+			return response{err: batchArgumentError(i, err)}
+		}
+		actions[i] = op
+		progress.actions[i] = batchStepResult{Status: "not_run", Delivery: "not_delivered"}
+	}
+	s.reportBatchProgress(progress)
+	// 公开快照在首次派发时失效。批内保留原始引用，每步重新核对原生身份与状态。
+	for i, op := range actions {
+		step := &progress.actions[i]
+		r := runAction(ctx, s, op, snap, func(receipt actionResult) {
+			step.Delivery = receipt.Delivery
+			s.reportBatchProgress(progress)
+		})
+		if receipt, ok := r.value.(actionResult); ok {
+			step.Delivery = receipt.Delivery
+			step.AlreadySatisfied = receipt.AlreadySatisfied
+		}
+		if r.err != nil {
+			return progress.interrupted(r.err)
+		}
+		step.Status = "completed"
+		progress.completed++
+		s.reportBatchProgress(progress)
+	}
+	result := batchResult{Steps: progress.actions}
+	if a.ObserveAfter == nil {
+		return response{value: result}
+	}
+	next := observe(ctx, s, ObserveArgs{WindowID: snap.Window.ID, Screenshot: a.ObserveAfter.Screenshot})
+	result.observationErr = next.err
+	if next.err == nil {
+		result.Observation = next.value.(*Snapshot)
+	}
+	return response{value: result, image: next.image}
 }
