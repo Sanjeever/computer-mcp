@@ -45,6 +45,9 @@ func (a ActionArgs) satisfied(e desktop.Element) bool {
 	case "check", "uncheck":
 		return e.Checked != nil && *e.Checked == (a.Action == "check")
 	case "select":
+		if a.Value != nil {
+			return e.ControlType == "combo_box" && strings.EqualFold(e.Value, *a.Value)
+		}
 		return e.Selected != nil && *e.Selected
 	case "expand", "collapse":
 		return e.Expanded != nil && *e.Expanded == (a.Action == "expand")
@@ -57,9 +60,15 @@ func (a ActionArgs) validate() error {
 		return desktop.Fail("invalid_argument", "snapshot_id and element_id required")
 	}
 	switch a.Action {
-	case "set_value":
+	case "set_value", "select":
+		if a.Action == "select" && a.Value == nil {
+			return nil
+		}
+		if a.Action == "select" && *a.Value == "" {
+			return desktop.Fail("invalid_argument", "empty option")
+		}
 		if a.Value == nil || strings.ContainsRune(*a.Value, 0) {
-			return desktop.Fail("invalid_argument", "set_value requires value without NUL")
+			return desktop.Fail("invalid_argument", "value without NUL required")
 		}
 		units := 0
 		for _, r := range *a.Value {
@@ -68,9 +77,9 @@ func (a ActionArgs) validate() error {
 				return desktop.Fail("invalid_argument", "value exceeds 1024 UTF-16 units")
 			}
 		}
-	case "invoke", "legacy_invoke", "check", "uncheck", "select", "expand", "collapse":
+	case "invoke", "legacy_invoke", "check", "uncheck", "expand", "collapse":
 		if a.Value != nil {
-			return desktop.Fail("invalid_argument", "value requires set_value")
+			return desktop.Fail("invalid_argument", "value requires set_value or combo selection")
 		}
 	default:
 		return desktop.Fail("invalid_argument", "unknown accessibility action")
@@ -101,6 +110,9 @@ func (a ActionArgs) target(snap *Snapshot) (desktop.Element, error) {
 		return desktop.Element{}, desktop.Fail("stale_snapshot", a.ElementID)
 	}
 	old := snap.Elements[i]
+	if a.Action == "select" && (a.Value != nil) != (old.ControlType == "combo_box") {
+		return desktop.Element{}, desktop.Fail("invalid_argument", "select requires value on combo_box only")
+	}
 	if !old.Enabled || old.Password || !slices.Contains(old.AvailableActions, a.Action) {
 		return desktop.Element{}, desktop.Fail("action_unavailable", a.Action)
 	}
@@ -145,7 +157,7 @@ func runAction(ctx context.Context, s *state, a ActionArgs, snap *Snapshot, publ
 	result := actionResult{Delivery: "not_delivered", AlreadySatisfied: a.satisfied(now)}
 	if !result.AlreadySatisfied {
 		// Do not overwrite edits made since observation or toggle an unknown state.
-		if a.Action == "set_value" && old.Value != now.Value ||
+		if a.Value != nil && old.Value != now.Value ||
 			(a.Action == "check" || a.Action == "uncheck") && (old.Checked == nil || now.Checked == nil || *old.Checked != *now.Checked) {
 			return response{err: desktop.Fail("stale_snapshot", old.ID)}
 		}

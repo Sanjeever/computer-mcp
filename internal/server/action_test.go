@@ -45,6 +45,10 @@ func (b *actionDesktop) PerformAction(_ context.Context, id, op, value string) e
 	case "set_value":
 		b.nodes[0].Value = value
 	case "select":
+		if value != "" {
+			b.nodes[0].Value = value
+			return nil
+		}
 		selected := true
 		b.nodes[0].Selected = &selected
 	case "expand", "collapse":
@@ -88,6 +92,23 @@ func setupAction(t *testing.T, op string) (*state, *actionDesktop, ActionArgs) {
 	}
 	a.SnapshotID = s.snapshot.ID
 	return s, b, a
+}
+
+func TestSelectCombo(t *testing.T) {
+	s, b, a := setupAction(t, "select")
+	b.nodes[0].ControlType = "combo_box"
+	b.nodes[0].Selected = nil
+	s.snapshot.Elements[0] = b.nodes[0]
+	requireCode(t, action(t.Context(), s, a), "invalid_argument")
+	value := "China"
+	a.Value = &value
+	b.nodes[0].Value = "changed"
+	requireCode(t, action(t.Context(), s, a), "stale_snapshot")
+	b.nodes[0].Value = ""
+	r := action(t.Context(), s, a)
+	if r.err != nil || r.value.(actionResult).Delivery != "delivered_verified" || b.nodes[0].Value != value || b.dispatches != 1 {
+		t.Fatal(r)
+	}
 }
 
 func TestActionProtocol(t *testing.T) {

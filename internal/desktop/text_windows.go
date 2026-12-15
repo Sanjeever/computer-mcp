@@ -10,6 +10,19 @@ import (
 	w "github.com/zzl/go-win32api/v2/win32"
 )
 
+func controlText(h w.HWND, limit int) (string, error) {
+	buf := make([]uint16, limit+1)
+	n, err := sendControlMessage(h, w.WM_GETTEXT, w.WPARAM(len(buf)), w.LPARAM(uintptr(unsafe.Pointer(&buf[0]))))
+	runtime.KeepAlive(buf)
+	if err != nil {
+		return "", err
+	}
+	if n >= uintptr(len(buf)) {
+		return "", Fail("native_error", "invalid WM_GETTEXT length")
+	}
+	return syscall.UTF16ToString(buf[:n]), nil
+}
+
 // UIA 和 WM_GETTEXT 按 UTF-16 计数，给非 BMP 字符留足空间。
 func (b *winBackend) ReadText(ctx context.Context, target Window, old Element, limit int) (string, string, error) {
 	now, err := b.ResolveAction(ctx, target, old.ID)
@@ -34,16 +47,8 @@ func (b *winBackend) ReadText(ctx context.Context, target Window, old Element, l
 		}
 		name := strings.ToLower(syscall.UTF16ToString(class[:]))
 		if name == "static" || strings.HasPrefix(name, "windowsforms10.static.") {
-			buf := make([]uint16, limit*2+1)
-			n, err := sendControlMessage(h, w.WM_GETTEXT, w.WPARAM(len(buf)), w.LPARAM(uintptr(unsafe.Pointer(&buf[0]))))
-			runtime.KeepAlive(buf)
-			if err != nil {
-				return "", "", err
-			}
-			if n >= uintptr(len(buf)) {
-				return "", "", Fail("native_error", "invalid WM_GETTEXT length")
-			}
-			return syscall.UTF16ToString(buf[:n]), "win32", nil
+			text, err := controlText(h, limit*2)
+			return text, "win32", err
 		}
 	}
 	var available w.VARIANT

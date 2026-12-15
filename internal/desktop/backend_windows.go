@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
 	"unsafe"
 
 	"github.com/kbinani/screenshot"
@@ -317,6 +318,20 @@ func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveO
 		}
 		if id != "" {
 			cachedActions(e, &n, readable, kind)
+			if kind == w.UIA_ComboBoxControlTypeId && n.Enabled {
+				h := standardCombo(e)
+				if h == 0 {
+					return n, nil
+				}
+				text, err := controlText(h, 2049)
+				if err != nil {
+					return n, err
+				}
+				n.Value = text
+				if utf8.RuneCountInString(text) <= 1024 {
+					n.AvailableActions = append(n.AvailableActions, "select")
+				}
+			}
 		}
 	}
 	return n, nil
