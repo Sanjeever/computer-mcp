@@ -14,10 +14,33 @@ type messageDesktop struct {
 }
 
 func (b *messageDesktop) PrepareBackground(_ context.Context, w desktop.Window, e *desktop.Element, op string, in desktop.Input) (func() error, error) {
-	if w.Active || (e == nil) != (op == "scroll" || op == "click") {
+	if w.Active || (e != nil) != (op == "key" || op == "type") {
 		return nil, errors.New("wrong target")
 	}
 	return func() error { b.dispatched++; b.input = in; return b.inputErr }, nil
+}
+
+func TestBackgroundPointerOptions(t *testing.T) {
+	s, f := setup()
+	f.windows[0].Active = false
+	b := &messageDesktop{fakeDesktop: f}
+	s.backend = b
+	p := desktop.Point{X: 23, Y: 25}
+	for _, a := range []BackgroundArgs{{Op: "click", Button: "right", Count: 2, Point: &p}, {Op: "move", Hover: 1, Point: &p}, {Op: "drag", Path: []desktop.Point{p, {X: 30, Y: 30}}, Duration: 150}} {
+		observe(t.Context(), s, ObserveArgs{WindowID: "w1", Screenshot: true})
+		a.SnapshotID = s.snapshot.ID
+		bad := a
+		bad.Button = "invalid"
+		requireCode(t, background(t.Context(), s, bad), "invalid_argument")
+		a.ObserveAfter = &ActionObservation{}
+		r := background(t.Context(), s, a)
+		if r.err != nil || r.value.(actionResult).Observation == nil || b.input.Point != (desktop.Point{X: -54, Y: 150}) || b.input.Count != a.Count || b.input.Button != a.Button || len(b.input.Path) != len(a.Path) {
+			t.Fatal(a, r, b.input)
+		}
+	}
+	if b.inputs != 0 || b.dispatched != 3 {
+		t.Fatal("unexpected physical or duplicate dispatch")
+	}
 }
 func TestBackgroundMessages(t *testing.T) {
 	s, f := setup()

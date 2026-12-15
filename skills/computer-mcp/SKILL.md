@@ -39,7 +39,7 @@ For predictable steps from one snapshot use `computer_batch` with up to 32 actio
 
 Split at any step that changes the remaining controls or requires a decision. Batch predictable button sequences. On Windows use `read` or `wait_text` with the existing element ID and an expected `text` substring for the wait. Check the actual outcome before reporting success. A failed batch can have completed earlier steps.
 
-Windows `computer_background` sends explicit window messages. For a click or scroll use a point from a window capture. For typing or a single key use a supported native element. Applications may ignore these messages or take focus. When the user needs uninterrupted foreground work, avoid focus-changing actions and any physical fallback.
+Windows `computer_background` sends explicit window messages. For a click, move or scroll use a point from a window capture. Keep a background drag within one native control. For typing or a single key use a supported native element. Applications may ignore these messages or take focus. When the user needs uninterrupted foreground work, avoid focus-changing actions and any physical fallback.
 
 ## Verify and recover
 

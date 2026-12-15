@@ -22,6 +22,10 @@ func TestAutomationFilter(t *testing.T) {
 }
 
 func TestMessagePoint(t *testing.T) {
+	down, double, up, mask := buttonMessages("middle")
+	if down != w.WM_MBUTTONDOWN || double != w.WM_MBUTTONDBLCLK || up != w.WM_MBUTTONUP || mask != w.WPARAM(w.MK_MBUTTON) {
+		t.Fatal("middle click sequence")
+	}
 	data, err := messagePoint(w.POINT{X: -32768, Y: 32767})
 	if err != nil || data != 0x7fff8000 {
 		t.Fatalf("%x %v", data, err)

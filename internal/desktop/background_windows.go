@@ -85,9 +85,15 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		var class [64]uint16
 		w.GetClassNameW(h, &class[0], int32(len(class)))
 		name := strings.ToLower(syscall.UTF16ToString(class[:]))
-		edit := now.ControlType == "edit" && slices.Contains(now.AvailableActions, "set_value") && (name == "edit" || strings.HasPrefix(name, "richedit") || strings.HasPrefix(name, "windowsforms10.edit."))
-		if !edit && !(op == "key" && now.ControlType == "list" && name == "listbox") {
-			return nil, Fail("action_unavailable", "expected a writable edit or list box")
+		edit := (now.ControlType == "edit" || now.ControlType == "combo_box") && (slices.Contains(now.AvailableActions, "set_value") || slices.Contains(now.AvailableActions, "legacy_set_value"))
+		if h == root || !edit && !(op == "key" && slices.Contains([]string{"list", "tree", "combo_box", "tab", "data_grid", "document"}, now.ControlType)) && !(now.ControlType == "document" && strings.HasPrefix(name, "richedit")) {
+			return nil, Fail("action_unavailable", "expected a writable field or native keyboard control")
+		}
+		if strings.HasPrefix(name, "richedit") || name == "edit" || strings.HasPrefix(name, "windowsforms10.edit.") {
+			style, _ := w.GetWindowLongPtrW(h, w.GWL_STYLE)
+			if style&uintptr(w.ES_PASSWORD|w.ES_READONLY) != 0 {
+				return nil, Fail("action_unavailable", "protected edit")
+			}
 		}
 	} else {
 		h, data, err = messageTarget(root, in.Point, op == "scroll")
@@ -96,6 +102,15 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		}
 	}
 	var pid uint32
+	for _, p := range in.Path {
+		child, _, err := messageTarget(root, p, false)
+		if err != nil {
+			return nil, err
+		}
+		if child != h {
+			return nil, Fail("action_unavailable", "background drag must stay in one child")
+		}
+	}
 	thread := w.GetWindowThreadProcessId(h, &pid)
 	if thread == 0 || int(pid) != target.PID || w.GetAncestor(h, w.GA_ROOT) != root || w.IsWindowEnabled(h) == 0 {
 		return nil, Fail("stale_snapshot", "window membership")
@@ -117,13 +132,44 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 			return err
 		}
 		switch op {
-		case "click":
-			if err := ctx.Err(); err != nil {
-				return err
+		case "move":
+			return send(w.WM_MOUSEMOVE, 0, data)
+		case "click", "drag":
+			down, double, up, mask := buttonMessages(in.Button)
+			for i := 0; i < max(1, in.Count); i++ {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if i == 1 {
+					down = double
+				}
+				if w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
+					return Fail("stale_snapshot", "button recipient changed")
+				}
+				_, err := sendControlMessage(h, down, mask, data)
+				if err == nil && op == "drag" {
+					_, err = moveDrag(ctx, in, func(p Point) error {
+						child, lp, err := messageTarget(root, p, false)
+						if err != nil {
+							return err
+						}
+						if child != h {
+							return Fail("stale_snapshot", "drag recipient changed")
+						}
+						data = lp
+						return send(w.WM_MOUSEMOVE, mask, data)
+					})
+				}
+				// 即使取消，也向原接收控件发送释放消息。
+				if w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID || w.GetAncestor(h, w.GA_ROOT) != root {
+					return errors.Join(err, Fail("stale_snapshot", "button recipient changed"))
+				}
+				_, release := sendControlMessage(h, up, 0, data)
+				if err != nil || release != nil {
+					return errors.Join(err, release)
+				}
 			}
-			_, down := sendControlMessage(h, w.WM_LBUTTONDOWN, w.WPARAM(w.MK_LBUTTON), data)
-			_, up := sendControlMessage(h, w.WM_LBUTTONUP, 0, data)
-			return errors.Join(down, up)
+			return nil
 		case "scroll":
 			if in.DY != 0 {
 				if err := send(w.WM_MOUSEWHEEL, w.WPARAM(uint16(-120*in.DY))<<16, data); err != nil {
@@ -160,4 +206,15 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		}
 		return Fail("invalid_argument", "background operation")
 	}, nil
+}
+
+func buttonMessages(button string) (uint32, uint32, uint32, w.WPARAM) {
+	switch button {
+	case "right":
+		return w.WM_RBUTTONDOWN, w.WM_RBUTTONDBLCLK, w.WM_RBUTTONUP, w.WPARAM(w.MK_RBUTTON)
+	case "middle":
+		return w.WM_MBUTTONDOWN, w.WM_MBUTTONDBLCLK, w.WM_MBUTTONUP, w.WPARAM(w.MK_MBUTTON)
+	default:
+		return w.WM_LBUTTONDOWN, w.WM_LBUTTONDBLCLK, w.WM_LBUTTONUP, w.WPARAM(w.MK_LBUTTON)
+	}
 }
