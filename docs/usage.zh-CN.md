@@ -69,6 +69,7 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 | `computer_status`  | 平台、权限或能力检查、显示器坐标   |
 | `computer_window`  | 列出、激活、移动和调整窗口         |
 | `computer_observe` | 有界无障碍树及可选 JPEG 截图       |
+| `computer_read`    | 分段读取 Windows 控件文本          |
 | `computer_action`  | 后台操作按钮、文本框和复选框       |
 | `computer_click`   | 点击快照元素或图片坐标             |
 | `computer_move`    | 移动鼠标到图片坐标，可选悬停       |
@@ -86,6 +87,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
 
 ### 后台无障碍动作
+
+Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文档、标签或字段的当前文本。读取保留快照，排除密码控件。`source` 标明 `text_pattern`、`win32`、`value` 或 `name`。`offset` 从零开始按 Unicode 码点计数。`max_chars` 默认 4000，范围 1～16000。返回 `next_offset` 时可继续读取。达到 65536 字符上限时即使 `truncated:true` 也不再提供下一页。两次读取间内容可能变化。
 
 使用窗口控件树调用 `computer_batch` 可执行 1～8 个控件动作。例如 `steps` 可传 `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`。同一批使用一份快照，每步复核目标并报告 `delivery`。`invoke` 或 `legacy_invoke` 须放最后。遇错在从零开始的 `stopped_at` 处停止，已完成动作不会回滚。检查结果再继续。用 `observe_after:{}` 获取一次新控件树。绘图笔画须单独成批。
 

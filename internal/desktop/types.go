@@ -140,6 +140,10 @@ type ActionBackend interface {
 	ResolveAction(context.Context, Window, string) (Element, error)
 	PerformAction(context.Context, string, string, string) error
 }
+type TextReader interface {
+	ReadText(context.Context, Window, Element, int) (string, string, error)
+}
+
 type Display struct {
 	ID     string `json:"display_id"`
 	Bounds Rect   `json:"bounds"`

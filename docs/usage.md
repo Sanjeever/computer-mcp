@@ -63,6 +63,7 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 | `computer_status`  | Platform, permission/capability checks, display bounds    |
 | `computer_window`  | List, activate, move and resize windows                   |
 | `computer_observe` | Bounded accessibility tree and optional JPEG screenshot   |
+| `computer_read`    | Read a range of Windows control text                     |
 | `computer_action`  | Operate buttons, fields and checkboxes in the background  |
 | `computer_click`   | Click a snapshot element or image point                   |
 | `computer_move`    | Move the mouse to an image point, optionally hover        |
@@ -80,6 +81,8 @@ Start with `computer_window({"action":"list"})`, then call `computer_observe` wi
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
 
 ### Background accessibility actions
+
+On Windows, pass `snapshot_id` and `element_id` to `computer_read` for current document, label or field text. It preserves the snapshot and excludes password controls. `source` identifies `text_pattern`, `win32`, `value` or `name`. `offset` counts Unicode code points from zero. `max_chars` defaults to 4,000 (1–16,000). Continue at `next_offset` when present. At the 65,536-character boundary, `truncated:true` can have no continuation. Content can change between reads.
 
 Use `computer_batch` with a window tree for 1–8 control actions. Example steps are `[{"op":"set_value","element_id":"<field>","value":"Ada"},{"op":"check","element_id":"<box>"}]`. Each step revalidates its target from the same snapshot and reports `delivery`. Keep `invoke` or `legacy_invoke` last. Failures stop at zero-based `stopped_at` without rollback. Inspect results before continuing. Use `observe_after:{}` for one fresh tree. Drawing strokes form a separate batch.
 

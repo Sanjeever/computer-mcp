@@ -25,6 +25,7 @@ func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	register(s, e, c, "computer_status", true, status)
 	register(s, e, c, "computer_window", false, window)
 	register(s, e, c, "computer_observe", true, observe)
+	register(s, e, c, "computer_read", true, readText)
 	register(s, e, c, "computer_action", false, action)
 	register(s, e, c, "computer_click", false, click)
 	register(s, e, c, "computer_move", false, move)
