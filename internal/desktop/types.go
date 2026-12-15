@@ -95,18 +95,26 @@ func (o ObserveOptions) Includes(e Element) bool {
 	return true
 }
 
+type ProcessAccess struct {
+	IntegrityLevel string `json:"integrity_level,omitempty"`
+	Elevated       *bool  `json:"elevated,omitempty"`
+}
+
 type Window struct {
-	ID          string `json:"window_id"`
-	PID         int    `json:"pid"`
-	App         string `json:"app"`
-	AppID       string `json:"app_id,omitempty"`
-	Title       string `json:"title"`
-	Bounds      Rect   `json:"bounds"`
-	Active      bool   `json:"active"`
-	MouseActive bool   `json:"mouse_active,omitempty"`
-	Menu        bool   `json:"menu,omitempty"`
-	BlockedBy   string `json:"blocked_by,omitempty"`
-	OwnerID     string `json:"-"`
+	ProcessAccess
+	InputRestriction string `json:"input_restriction,omitempty"`
+	Cloaked          *bool  `json:"cloaked,omitempty"`
+	ID               string `json:"window_id"`
+	PID              int    `json:"pid"`
+	App              string `json:"app"`
+	AppID            string `json:"app_id,omitempty"`
+	Title            string `json:"title"`
+	Bounds           Rect   `json:"bounds"`
+	Active           bool   `json:"active"`
+	MouseActive      bool   `json:"mouse_active,omitempty"`
+	Menu             bool   `json:"menu,omitempty"`
+	BlockedBy        string `json:"blocked_by,omitempty"`
+	OwnerID          string `json:"-"`
 }
 type Element struct {
 	ID               string   `json:"element_id"`
@@ -135,6 +143,7 @@ type Display struct {
 	Bounds Rect   `json:"bounds"`
 }
 type Status struct {
+	ProcessAccess
 	Platform      string    `json:"platform"`
 	Accessibility bool      `json:"accessibility"`
 	ScreenCapture bool      `json:"screen_capture"`

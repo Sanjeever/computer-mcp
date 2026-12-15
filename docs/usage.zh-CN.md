@@ -56,6 +56,8 @@ Windows 客户端若无法直接启动 `npx.cmd`，可设置 `"command": "cmd"`�
 
 ## 权限
 
+Windows 状态和窗口记录返回进程完整性等级 `integrity_level`，可查询时附带提权状态 `elevated`。窗口返回 `input_restriction:"higher_integrity"` 时可能拒绝输入，等级无法读取时返回 `unknown`。未标注限制也无法保证输入成功。`cloaked:true` 表示 DWM 隐藏了窗口，画面可能过时。缺少 `cloaked` 表示状态未知。
+
 macOS 在“系统设置 → 隐私与安全性”中为系统显示的宿主或可执行程序授予**辅助功能**和**屏幕录制**权限。修改权限后重启 MCP。`computer_status` 检查权限，不弹出授权窗口。终端与 Agent 客户端的权限归属可能不同，应验证实际启动路径。升级后可能需要重新授权。[发布签名说明](development.zh-CN.md#发布)
 
 Windows 应运行在目标用户的交互式会话中。`computer_status` 报告能力标志和显示器边界。即使能力标志为 `true`，UIPI 仍可能阻止向以管理员权限运行的应用发送输入。不支持锁屏、UAC 安全桌面或无人值守服务会话中的交互。

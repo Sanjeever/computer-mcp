@@ -7,7 +7,7 @@
   "action_observation_failed": "后续观察失败。请检查 delivery 并重新观察原窗口。",
   "action_unavailable": "控件未提供该无障碍动作。请重新观察并检查 available_actions。",
   "action_unverified": "应用已接受动作，但未能验证预期状态。请重新观察控件，再决定是否重复输入。",
-  "computer_status": "读取平台、桌面能力标志和显示器边界。在 macOS 上检查辅助功能与屏幕录制权限，不触发授权申请。",
+  "computer_status": "读取平台、桌面能力、显示器边界及 Windows 服务进程完整性等级。输入限制和隐藏状态见窗口记录。在 macOS 上检查辅助功能与屏幕录制权限，不触发授权申请。",
   "computer_window": "列出、激活或移动和调整窗口，包含浮动工具面板。通过精确 window_id 或 by_app、by_title 筛选目标，修改操作要求唯一匹配。move 需提供桌面坐标 bounds。macOS 非键盘焦点面板可返回 mouse_active=true、active=false，表示可接收鼠标操作；键盘输入仍要求 active=true。",
   "by_app": "忽略大小写精确匹配窗口列表中的 app 或 app_id。可与 by_title 同用。使用 window_id 时请单独指定。",
   "by_title": "窗口标题子串，忽略大小写。多个匹配时需选择精确 window_id。",

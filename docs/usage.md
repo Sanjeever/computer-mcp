@@ -50,6 +50,8 @@ Append `@<version>` to the package name to pin a release. To run a source build,
 
 ## Permissions
 
+Windows status and window records report process `integrity_level` and, when known, `elevated`. A window with `input_restriction:"higher_integrity"` may reject input. An unreadable level yields `unknown`. A missing restriction does not guarantee access. `cloaked:true` means DWM hides the window and its image may be stale. Missing `cloaked` means unknown.
+
 On macOS, grant **Accessibility** and **Screen Recording** access in System Settings → Privacy & Security to the host or executable shown by macOS. Restart the MCP process after changing permissions. `computer_status` checks access without opening consent dialogs. Test the actual launch path because permission attribution can differ between Terminal and agent clients. Upgrades can require granting permission again. See [release signing](development.md#release).
 
 On Windows, run in the target user's interactive session. `computer_status` reports capability flags and display bounds. UIPI can prevent input into elevated applications even when the flags are true. Lock screens, UAC secure desktops, and unattended service sessions are outside the supported interaction contract.

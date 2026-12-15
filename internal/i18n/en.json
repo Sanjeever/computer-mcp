@@ -7,7 +7,7 @@
   "action_observation_failed": "The follow-up observation failed. Check delivery and observe the original window again.",
   "action_unavailable": "The control does not offer this accessibility action. Check available_actions in a fresh observation.",
   "action_unverified": "The application accepted the action, but the expected state could not be verified. Observe the control again before deciding whether to repeat input.",
-  "computer_status": "Read the platform, desktop capability flags and display bounds. On macOS, check Accessibility and Screen Recording access without prompting.",
+  "computer_status": "Read platform, capabilities, displays and Windows server integrity level. Check window records for input restrictions and cloaking. On macOS, check Accessibility and Screen Recording without prompting.",
   "computer_window": "List, activate, or move/resize windows, including floating tool panels. Select an exact window_id or use by_app and/or by_title. Mutations require exactly one match. Move requires bounds in desktop coordinates. On macOS, a non-key panel can return mouse_active=true with active=false: mouse input is ready, keyboard input still requires active=true.",
   "by_app": "Case-insensitive exact match on app or app_id from the window list. Can combine with by_title. Use window_id by itself.",
   "by_title": "Case-insensitive window title substring. Multiple matches require selecting an exact window_id.",

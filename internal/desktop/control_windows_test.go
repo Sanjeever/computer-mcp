@@ -5,6 +5,19 @@ import (
 	"testing"
 )
 
+func TestProcessAccess(t *testing.T) {
+	a := processAccess(w.GetCurrentProcess())
+	unknown := processAccess(0)
+	if a.IntegrityLevel == "unknown" || a.Elevated == nil || a.restriction(a) != "" || a.restriction(unknown) != "unknown" || unknown.Elevated != nil || windowCloaked(0) != nil {
+		t.Fatalf("self=%+v unknown=%+v", a, unknown)
+	}
+	higher := a
+	higher.rid++
+	if a.restriction(higher) != "higher_integrity" {
+		t.Fatal("missing integrity diagnostic")
+	}
+}
+
 func TestWindowsControlTypes(t *testing.T) {
 	for id, want := range map[w.UIA_CONTROLTYPE_ID]string{
 		w.UIA_ButtonControlTypeId: "button", w.UIA_CheckBoxControlTypeId: "check_box", w.UIA_GroupControlTypeId: "group", w.UIA_PaneControlTypeId: "pane", w.UIA_DocumentControlTypeId: "document", w.UIA_AppBarControlTypeId: "app_bar", 0: "",

@@ -102,6 +102,7 @@ func (b *winBackend) Close() {
 }
 func (b *winBackend) Status() (Status, error) {
 	s := Status{Platform: "windows", Accessibility: true, ScreenCapture: true, Displays: []Display{}}
+	s.ProcessAccess = processAccess(w.GetCurrentProcess()).ProcessAccess
 	for i := 0; i < screenshot.NumActiveDisplays(); i++ {
 		r := screenshot.GetDisplayBounds(i)
 		s.Displays = append(s.Displays, Display{strconv.Itoa(i), Rect{float64(r.Min.X), float64(r.Min.Y), float64(r.Dx()), float64(r.Dy())}})
@@ -150,6 +151,8 @@ func winRect(r w.RECT) Rect {
 }
 
 type windowEnumeration struct {
+	self    windowsAccess
+	access  map[uint32]windowsAccess
 	windows []Window
 	active  w.HWND
 }
@@ -184,6 +187,14 @@ var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr
 		app = filepath.Base(syscall.UTF16ToString(path[:size]))
 	}
 	window := Window{ID: id, PID: int(pid), App: app, Title: syscall.UTF16ToString(buf[:n]), Bounds: winRect(r), Active: h == result.active}
+	access, known := result.access[pid]
+	if !known {
+		access = processAccess(process)
+		result.access[pid] = access
+	}
+	window.ProcessAccess = access.ProcessAccess
+	window.InputRestriction = result.self.restriction(access)
+	window.Cloaked = windowCloaked(h)
 	if owner, _ := w.GetWindow(h, w.GW_OWNER); owner != 0 {
 		var ownerPID uint32
 		if w.GetWindowThreadProcessId(owner, &ownerPID) != 0 && ownerPID == pid {
@@ -206,7 +217,7 @@ var windowCallback = syscall.NewCallback(func(handle uintptr, _ uintptr) uintptr
 func (b *winBackend) Windows() ([]Window, error) {
 	enumerationMu.Lock()
 	defer enumerationMu.Unlock()
-	result := &windowEnumeration{windows: []Window{}, active: w.GetForegroundWindow()}
+	result := &windowEnumeration{windows: []Window{}, active: w.GetForegroundWindow(), self: processAccess(w.GetCurrentProcess()), access: make(map[uint32]windowsAccess)}
 	activeEnumeration = result
 	defer func() { activeEnumeration = nil }()
 	ok, err := w.EnumWindows(windowCallback, 0)
