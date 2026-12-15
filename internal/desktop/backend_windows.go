@@ -77,6 +77,9 @@ func New() (Backend, error) {
 		w.UIA_IsSelectionItemPatternAvailablePropertyId, w.UIA_SelectionItemIsSelectedPropertyId,
 		w.UIA_ExpandCollapseExpandCollapseStatePropertyId,
 		w.UIA_IsLegacyIAccessiblePatternAvailablePropertyId, w.UIA_LegacyIAccessibleRolePropertyId,
+		w.UIA_IsKeyboardFocusablePropertyId, w.UIA_IsScrollItemPatternAvailablePropertyId,
+		w.UIA_RangeValueIsReadOnlyPropertyId, w.UIA_RangeValueValuePropertyId,
+		w.UIA_LegacyIAccessibleStatePropertyId, w.UIA_LegacyIAccessibleValuePropertyId,
 	} {
 		if err = hr(b.cache.AddProperty(property)); err != nil {
 			return fail(err)
@@ -408,6 +411,7 @@ func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveO
 		}
 		if id != "" {
 			cachedActions(e, &n, readable, kind)
+			extraActions(e, &n, readable, kind)
 			if kind == w.UIA_ComboBoxControlTypeId && n.Enabled {
 				h := standardCombo(e)
 				if h == 0 {

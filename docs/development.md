@@ -33,7 +33,7 @@ On Windows, both UIA Toggle and BM_CLICK activated the covered fixture on some r
 
 The backend uses one locked OS thread to preserve UIA COM lifetimes. Provider calls can outlive the request deadline, so the worker retains the per-user lock until the native call returns to prevent an overlapping operation. See the [request limits](usage.md#limits-and-behavior).
 
-`computer_action` uses retained AX or UIA elements. A covered window cannot pass screen hit testing, so the backend verifies the element's native window instead. macOS uses AXPress or a writable AXValue. Windows disables UIA AutoSetFocus and uses Invoke, Value and Toggle patterns. Both limit press actions to named controls and exclude labels ending in an ellipsis, a convention for opening dialogs. This cannot predict all application behavior.
+`computer_action` uses retained AX or UIA elements. A covered window cannot pass screen hit testing, so the backend verifies the element's native window instead. macOS uses AXPress or a writable AXValue. Windows disables UIA AutoSetFocus and uses Invoke, Value and Toggle patterns. Windows allows named commands that open dialogs, including labels ending in an ellipsis. macOS still excludes those labels. The explicit Windows focus action can change the foreground.
 
 The worker publishes uncertain delivery before entering a native mutation and records acceptance before readback. Text and checkbox verification can repeat reads for 250 ms to allow asynchronous updates. Mutations run at most once. A button has no general postcondition, so a successful invoke stays unverified. The [action contract](usage.md#background-accessibility-actions) describes receipts and recovery.
 

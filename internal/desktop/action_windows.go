@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -49,13 +50,15 @@ func cachedInt(e *w.IUIAutomationElement, property w.UIA_PROPERTY_ID) (int32, bo
 }
 
 func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.UIA_CONTROLTYPE_ID) {
-	if kind == w.UIA_EditControlTypeId {
+	if kind == w.UIA_EditControlTypeId || kind == w.UIA_ComboBoxControlTypeId {
 		if n.Enabled && readable && utf8.RuneCountInString(n.Value) <= 1024 &&
 			cachedBool(e, w.UIA_IsValuePatternAvailablePropertyId, true) &&
 			cachedBool(e, w.UIA_ValueIsReadOnlyPropertyId, false) {
 			n.AvailableActions = []string{"set_value"}
 		}
-		return
+		if kind == w.UIA_EditControlTypeId {
+			return
+		}
 	}
 	if kind == w.UIA_CheckBoxControlTypeId && cachedBool(e, w.UIA_IsTogglePatternAvailablePropertyId, true) {
 		var v w.VARIANT
@@ -68,18 +71,18 @@ func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.
 		}
 	}
 	name := strings.TrimSpace(n.Name)
-	if !n.Enabled || name == "" || strings.HasSuffix(name, "…") || strings.HasSuffix(name, "...") {
+	if !n.Enabled || name == "" {
 		return
 	}
 	if n.Checked != nil {
 		n.AvailableActions = []string{"check", "uncheck"}
-	} else if kind == w.UIA_ButtonControlTypeId {
+	} else if commandRole(kind) != 0 {
 		var h w.HWND
-		if e.Get_CachedNativeWindowHandle(&h) >= 0 && standardButton(h, "invoke") ||
-			cachedBool(e, w.UIA_IsInvokePatternAvailablePropertyId, true) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
+		if kind == w.UIA_ButtonControlTypeId && e.Get_CachedNativeWindowHandle(&h) >= 0 && standardButton(h, "invoke") ||
+			cachedBool(e, w.UIA_IsInvokePatternAvailablePropertyId, true) {
 			n.AvailableActions = []string{"invoke"}
 		} else if cachedBool(e, w.UIA_IsLegacyIAccessiblePatternAvailablePropertyId, true) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
-			if role, ok := cachedInt(e, w.UIA_LegacyIAccessibleRolePropertyId); ok && uint32(role) == w.ROLE_SYSTEM_PUSHBUTTON {
+			if role, ok := cachedInt(e, w.UIA_LegacyIAccessibleRolePropertyId); ok && uint32(role) == commandRole(kind) {
 				n.AvailableActions = []string{"legacy_invoke"}
 			}
 		}
@@ -98,12 +101,79 @@ func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.
 			}
 		}
 	}
-	if (kind == w.UIA_ComboBoxControlTypeId || kind == w.UIA_TreeItemControlTypeId) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, true) {
+	if (kind == w.UIA_ComboBoxControlTypeId || kind == w.UIA_TreeItemControlTypeId || kind == w.UIA_MenuItemControlTypeId || kind == w.UIA_SplitButtonControlTypeId) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, true) {
 		if state, ok := cachedInt(e, w.UIA_ExpandCollapseExpandCollapseStatePropertyId); ok && (state == 0 || state == 1) {
 			expanded := state == 1
 			n.Expanded = &expanded
 			n.AvailableActions = append(n.AvailableActions, "expand", "collapse")
 		}
+	}
+}
+
+func commandRole(kind w.UIA_CONTROLTYPE_ID) uint32 {
+	switch kind {
+	case w.UIA_ButtonControlTypeId, w.UIA_SplitButtonControlTypeId:
+		return w.ROLE_SYSTEM_PUSHBUTTON
+	case w.UIA_HyperlinkControlTypeId:
+		return w.ROLE_SYSTEM_LINK
+	case w.UIA_MenuItemControlTypeId:
+		return w.ROLE_SYSTEM_MENUITEM
+	}
+	return 0
+}
+
+func extraActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.UIA_CONTROLTYPE_ID) {
+	if !n.Enabled {
+		return
+	}
+	if cachedBool(e, w.UIA_IsKeyboardFocusablePropertyId, true) {
+		n.AvailableActions = append(n.AvailableActions, "focus")
+	}
+	if cachedBool(e, w.UIA_IsScrollItemPatternAvailablePropertyId, true) {
+		n.AvailableActions = append(n.AvailableActions, "scroll_into_view")
+	}
+	if kind == w.UIA_SpinnerControlTypeId || kind == w.UIA_SliderControlTypeId {
+		var v w.VARIANT
+		if e.GetCachedPropertyValueEx(w.UIA_RangeValueValuePropertyId, 1, &v) >= 0 {
+			defer w.VariantClear(&v)
+			if v.Vt == w.VT_R8 && finite(*v.DblVal()) {
+				n.Value = strconv.FormatFloat(*v.DblVal(), 'g', -1, 64)
+				if cachedBool(e, w.UIA_RangeValueIsReadOnlyPropertyId, false) {
+					n.AvailableActions = append(n.AvailableActions, "set_range")
+				}
+			}
+		}
+	}
+	if kind != w.UIA_EditControlTypeId && kind != w.UIA_TabItemControlTypeId && kind != w.UIA_ListItemControlTypeId {
+		return
+	}
+	if !cachedBool(e, w.UIA_IsLegacyIAccessiblePatternAvailablePropertyId, true) {
+		return
+	}
+	state, ok := cachedInt(e, w.UIA_LegacyIAccessibleStatePropertyId)
+	role, known := cachedInt(e, w.UIA_LegacyIAccessibleRolePropertyId)
+	if !ok || !known || uint32(state)&(uint32(w.STATE_SYSTEM_UNAVAILABLE)|w.STATE_SYSTEM_PROTECTED) != 0 {
+		return
+	}
+	if kind == w.UIA_EditControlTypeId && uint32(role) == w.ROLE_SYSTEM_TEXT && uint32(state)&w.STATE_SYSTEM_READONLY == 0 && !cachedBool(e, w.UIA_ValueIsReadOnlyPropertyId, true) {
+		var v w.VARIANT
+		if e.GetCachedPropertyValueEx(w.UIA_LegacyIAccessibleValuePropertyId, 1, &v) >= 0 {
+			defer w.VariantClear(&v)
+			if v.Vt == w.VT_BSTR {
+				value := w.BstrToStr(*v.BstrVal())
+				if (!readable || value == n.Value) && utf8.RuneCountInString(value) <= 1024 {
+					n.Value = value
+					n.AvailableActions = append(n.AvailableActions, "legacy_set_value")
+				}
+			}
+		}
+	}
+	if (kind == w.UIA_TabItemControlTypeId && uint32(role) == w.ROLE_SYSTEM_PAGETAB || kind == w.UIA_ListItemControlTypeId && uint32(role) == w.ROLE_SYSTEM_LISTITEM) && uint32(state)&w.STATE_SYSTEM_SELECTABLE != 0 {
+		if n.Selected == nil {
+			selected := uint32(state)&w.STATE_SYSTEM_SELECTED != 0
+			n.Selected = &selected
+		}
+		n.AvailableActions = append(n.AvailableActions, "legacy_select")
 	}
 }
 
@@ -226,6 +296,36 @@ func (b *winBackend) PerformAction(ctx context.Context, id, action, value string
 		}
 	}
 	switch action {
+	case "focus":
+		return hr(e.SetFocus())
+	case "scroll_into_view":
+		var p *w.IUIAutomationScrollItemPattern
+		if err := hr(e.GetCurrentPatternAs(w.UIA_ScrollItemPatternId, &w.IID_IUIAutomationScrollItemPattern, unsafe.Pointer(&p))); err != nil {
+			return err
+		}
+		if p != nil {
+			defer p.Release()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return hr(p.ScrollIntoView())
+		}
+	case "set_range":
+		v, err := strconv.ParseFloat(value, 64)
+		if err != nil || !finite(v) {
+			return Fail("invalid_argument", "finite numeric value required")
+		}
+		var p *w.IUIAutomationRangeValuePattern
+		if err := hr(e.GetCurrentPatternAs(w.UIA_RangeValuePatternId, &w.IID_IUIAutomationRangeValuePattern, unsafe.Pointer(&p))); err != nil {
+			return err
+		}
+		if p != nil {
+			defer p.Release()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return hr(p.SetValue(v))
+		}
 	case "select":
 		if value != "" {
 			return selectCombo(ctx, e, value)
@@ -256,7 +356,7 @@ func (b *winBackend) PerformAction(ctx context.Context, id, action, value string
 			}
 			return hr(p.Collapse())
 		}
-	case "legacy_invoke":
+	case "legacy_invoke", "legacy_set_value", "legacy_select":
 		var p *w.IUIAutomationLegacyIAccessiblePattern
 		if err := hr(e.GetCurrentPatternAs(w.UIA_LegacyIAccessiblePatternId, &w.IID_IUIAutomationLegacyIAccessiblePattern, unsafe.Pointer(&p))); err != nil {
 			return err
@@ -267,7 +367,23 @@ func (b *winBackend) PerformAction(ctx context.Context, id, action, value string
 			if err := hr(p.Get_CurrentRole(&role)); err != nil {
 				return err
 			}
-			if role != w.ROLE_SYSTEM_PUSHBUTTON {
+			var kind w.UIA_CONTROLTYPE_ID
+			if err := hr(e.Get_CachedControlType(&kind)); err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if action == "legacy_set_value" && role == w.ROLE_SYSTEM_TEXT && kind == w.UIA_EditControlTypeId {
+				return hr(p.SetValue(w.StrToPwstr(value)))
+			}
+			if action == "legacy_select" && (role == w.ROLE_SYSTEM_PAGETAB && kind == w.UIA_TabItemControlTypeId || role == w.ROLE_SYSTEM_LISTITEM && kind == w.UIA_ListItemControlTypeId) {
+				if role == w.ROLE_SYSTEM_PAGETAB {
+					return hr(p.DoDefaultAction())
+				}
+				return hr(p.Select(int32(w.SELFLAG_TAKESELECTION)))
+			}
+			if action != "legacy_invoke" || role == 0 || role != commandRole(kind) {
 				return Fail("stale_snapshot", id)
 			}
 			if err := ctx.Err(); err != nil {

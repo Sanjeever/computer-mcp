@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -39,12 +41,18 @@ func (s *state) publishAction(result actionResult) {
 
 func (a ActionArgs) satisfied(e desktop.Element) bool {
 	switch a.Action {
-	case "set_value":
+	case "focus":
+		return e.Focused
+	case "set_range":
+		got, err := strconv.ParseFloat(e.Value, 64)
+		want, _ := strconv.ParseFloat(*a.Value, 64)
+		return err == nil && got == want && slices.Contains(e.AvailableActions, a.Action)
+	case "set_value", "legacy_set_value":
 		// An absent value must never verify a request to clear the field.
-		return slices.Contains(e.AvailableActions, "set_value") && e.Value == *a.Value
+		return slices.Contains(e.AvailableActions, a.Action) && e.Value == *a.Value
 	case "check", "uncheck":
 		return e.Checked != nil && *e.Checked == (a.Action == "check")
-	case "select":
+	case "select", "legacy_select":
 		if a.Value != nil {
 			return e.ControlType == "combo_box" && strings.EqualFold(e.Value, *a.Value)
 		}
@@ -60,7 +68,15 @@ func (a ActionArgs) validate() error {
 		return desktop.Fail("invalid_argument", "snapshot_id and element_id required")
 	}
 	switch a.Action {
-	case "set_value", "select":
+	case "set_range":
+		if a.Value == nil || len(*a.Value) > 64 {
+			return desktop.Fail("invalid_argument", "numeric value required")
+		}
+		v, err := strconv.ParseFloat(*a.Value, 64)
+		if err != nil || math.IsInf(v, 0) || math.IsNaN(v) {
+			return desktop.Fail("invalid_argument", "finite numeric value required")
+		}
+	case "set_value", "legacy_set_value", "select":
 		if a.Action == "select" && a.Value == nil {
 			return nil
 		}
@@ -77,9 +93,9 @@ func (a ActionArgs) validate() error {
 				return desktop.Fail("invalid_argument", "value exceeds 1024 UTF-16 units")
 			}
 		}
-	case "invoke", "legacy_invoke", "check", "uncheck", "expand", "collapse":
+	case "invoke", "legacy_invoke", "check", "uncheck", "expand", "collapse", "focus", "scroll_into_view", "legacy_select":
 		if a.Value != nil {
-			return desktop.Fail("invalid_argument", "value requires set_value or combo selection")
+			return desktop.Fail("invalid_argument", "unexpected value for "+a.Action)
 		}
 	default:
 		return desktop.Fail("invalid_argument", "unknown accessibility action")
@@ -179,7 +195,7 @@ func runAction(ctx context.Context, s *state, a ActionArgs, snap *Snapshot, publ
 		}
 		result.Delivery = "delivered_unverified"
 		publish(result)
-		if a.Action != "invoke" && a.Action != "legacy_invoke" {
+		if a.Action != "invoke" && a.Action != "legacy_invoke" && a.Action != "scroll_into_view" {
 			desktop.ReportStage(ctx, "action_verify")
 			if err := a.verify(ctx, b, w, old); err != nil {
 				return response{value: result, err: err}

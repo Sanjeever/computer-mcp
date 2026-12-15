@@ -50,7 +50,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		}
 	}
 	if name == "computer_action" {
-		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck", "select", "expand", "collapse", "legacy_invoke"}
+		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck", "select", "expand", "collapse", "legacy_invoke", "focus", "scroll_into_view", "set_range", "legacy_select", "legacy_set_value"}
 		schema.Properties["action"].Description = c.Text("element_action")
 		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}

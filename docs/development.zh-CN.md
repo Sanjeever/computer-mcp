@@ -33,7 +33,7 @@ Windows 测试中，UIA Toggle 和 BM_CLICK 都曾激活被遮挡的窗口。标
 
 后端固定在一个 OS 线程上执行，以保证 UIA COM 对象的生命周期。原生 provider 调用可能超出请求时限，工作线程会持有用户级锁直至调用返回，避免操作重叠。[请求限制](usage.zh-CN.md#限制与行为)
 
-`computer_action` 使用保留的 AX 或 UIA 元素。被遮挡的窗口无法通过屏幕命中检查，因此后端直接验证控件所属的原生窗口。macOS 使用 AXPress 或可写的 AXValue。Windows 关闭 UIA AutoSetFocus，使用 Invoke、Value 和 Toggle 模式。两端都要求按压类控件有名称，并排除名称以省略号结尾的控件。这类名称通常表示会打开对话框，仍无法预测应用的所有行为。
+`computer_action` 使用保留的 AX 或 UIA 元素。被遮挡的窗口无法通过屏幕命中检查，因此后端直接验证控件所属的原生窗口。macOS 使用 AXPress 或可写的 AXValue。Windows 关闭 UIA AutoSetFocus，使用 Invoke、Value 和 Toggle 模式。Windows 允许触发以省略号结尾的具名命令，包括打开对话框的命令。macOS 仍排除此类名称。Windows 显式聚焦动作可能改变前台窗口。
 
 工作线程在原生写入前将投递标为不确定，系统接受动作后先记录回执，再回读状态。为等待异步更新，文本和复选框验证可在 250 毫秒内重复读取。写入最多执行一次。按钮没有通用的结果判定条件，因此成功的 invoke 仍标为未验证。[动作契约](usage.zh-CN.md#后台无障碍动作)介绍了回执和恢复方式。
 

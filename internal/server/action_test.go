@@ -42,9 +42,13 @@ func (b *actionDesktop) PerformAction(_ context.Context, id, op, value string) e
 	case "check", "uncheck":
 		next := !*b.nodes[0].Checked
 		b.nodes[0].Checked = &next
-	case "set_value":
+	case "focus":
+		b.nodes[0].Focused = true
+	case "scroll_into_view":
+		b.nodes[0].Offscreen = false
+	case "set_value", "set_range", "legacy_set_value":
 		b.nodes[0].Value = value
-	case "select":
+	case "select", "legacy_select":
 		if value != "" {
 			b.nodes[0].Value = value
 			return nil
@@ -92,6 +96,32 @@ func setupAction(t *testing.T, op string) (*state, *actionDesktop, ActionArgs) {
 	}
 	a.SnapshotID = s.snapshot.ID
 	return s, b, a
+}
+
+func TestExtendedActions(t *testing.T) {
+	for _, op := range []string{"focus", "scroll_into_view", "legacy_select", "legacy_set_value", "set_range"} {
+		s, b, a := setupAction(t, op)
+		if op == "set_range" || op == "legacy_set_value" {
+			v := "23.5"
+			a.Value = &v
+		}
+		want := "delivered_verified"
+		if op == "scroll_into_view" {
+			want = "delivered_unverified"
+		}
+		r := action(t.Context(), s, a)
+		if r.err != nil || r.value.(actionResult).Delivery != want || b.dispatches != 1 {
+			t.Fatalf("%s: %+v", op, r)
+		}
+	}
+	for _, value := range []string{"NaN", "Infinity", "", "123abc"} {
+		s, b, a := setupAction(t, "set_range")
+		a.Value = &value
+		requireCode(t, action(t.Context(), s, a), "invalid_argument")
+		if b.dispatches != 0 {
+			t.Fatal("sent invalid range")
+		}
+	}
 }
 
 func TestSelectionChangedAfterObservation(t *testing.T) {

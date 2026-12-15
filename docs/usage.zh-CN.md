@@ -119,13 +119,15 @@ Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文�
 - Windows 的 `combo_box` 提供 `select` 时，传入非空 `value`，按完整选项文字忽略大小写唯一匹配。支持标准 Win32 不可编辑下拉列表，无需展开。两种动作的 `value` 最多 1,024 个 UTF-16 码元，不能包含 NUL。
 - `invoke` 触发按钮命令。请观察后续界面确认效果。
 
-服务会重新检查原窗口和控件，拒绝受模态窗口阻挡、目标已变化或动作不可用的请求。目标可以被其他窗口遮挡。服务不会激活窗口、移动鼠标、发送按键或回退到物理点击。应用自身仍可能弹出对话框或改变焦点。菜单快照、桌面截图和纯截图快照无法提供动作目标。
+服务会重新检查原窗口和控件，拒绝受模态窗口阻挡、目标已变化或动作不可用的请求。目标可以被其他窗口遮挡。Windows 显式 `focus` 请求键盘焦点，可能激活目标窗口。动作不会回退到物理输入。应用自身仍可能弹出对话框或改变焦点。菜单快照、桌面截图和纯截图快照无法提供动作目标。
 
 成功和工具报错时都应检查 `delivery`。`not_delivered` 表示未派发，包括返回 `already_satisfied:true` 的成功请求。跳过写入时原快照仍可用，直到新观察替换它。`delivered_verified` 表示已回读并确认字段值、勾选、选择或展开状态。`delivered_unverified` 表示系统已接受动作，效果尚未确认，成功的 `invoke` 也返回此状态。`unknown` 表示动作可能已送达应用。投递不确定或效果未验证时，先重新观察，再决定是否重复操作。`action_unavailable` 表示控件未提供该动作，`action_unverified` 表示回读结果与预期不符。
 
 可选的 `observe_after:{}` 会在成功后重新读取原窗口的无障碍树，包括跳过写入的情况。传 `observe_after:{"screenshot":true}` 还会附带窗口 JPEG。后续观察使用默认筛选条件和图片设置。下一次输入使用新的 `observation.snapshot_id`。后续观察失败时，动作回执会附带 `observation_error`。
 
 Windows 在支持的列表项、选项卡、树项和单选按钮上提供 `select`。直接选择项目，无需传值，可能替换已有选择。支持的树项和组合框提供 `expand` 和 `collapse`。这些操作回读 `selected` 或 `expanded`。提供 `legacy_invoke` 的按钮使用 MSAA 默认动作，返回 `delivered_unverified`。展开列表可能改变焦点。
+
+Windows 支持按控件能力触发具名链接、菜单项、分裂按钮和以省略号结尾的命令。用 `observe_after:{}` 查看弹窗。`scroll_into_view` 请求滚动到控件，效果未验证。`set_range` 为滑块和数值框设置有限数值字符串。可编辑组合框可能提供 `set_value`。`legacy_set_value` 和 `legacy_select` 显式通过 MSAA 写入文本和选择项目。请检查值、选中状态或焦点。`focus` 可能激活目标窗口，要求后台操作时请避免使用。
 
 Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应用对通知与物理点击的响应可能不同。
 
