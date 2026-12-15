@@ -141,7 +141,7 @@ Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应
 
 ### Windows 后台消息
 
-Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左、中、右键，次数为 1 或 2）、`move`（可传 `hover_ms`，最多 3,000 毫秒）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`drag` 使用同一控件客户区内 2～128 点的 `path`，可选 `duration_ms`（100～3,000，默认 500）。`move` 发送移动消息后等待，部分应用要求物理悬停。`observe_after:{}` 返回新的窗口控件树。`type` 需要可写原生字段、可编辑组合框或 RichEdit 文档 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表、树、组合框、选项卡、网格、文档发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
+Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左、中、右键，次数为 1 或 2）、`move`（可传 `hover_ms`，最多 3,000 毫秒）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`drag` 使用同一控件客户区内 2～128 点的 `path`，可选 `duration_ms`（100～3,000，默认 500）。`move` 发送移动消息后等待，部分应用要求物理悬停。`observe_after:{}` 返回新的窗口控件树。`type` 需要可写原生字段、可编辑组合框、数值框或 RichEdit 文档 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。复合字段需要唯一可见且可写的 Edit 子控件。`key` 向这些控件或原生列表、树、组合框、选项卡、网格、文档发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
 
 ### 物理输入与快照
 

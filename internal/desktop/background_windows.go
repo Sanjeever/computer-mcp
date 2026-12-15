@@ -59,6 +59,38 @@ func messageTarget(root w.HWND, point Point, scroll bool) (w.HWND, w.LPARAM, err
 	return 0, 0, Fail("action_unavailable", "child depth")
 }
 
+func editClass(name string) bool {
+	return name == "edit" || strings.HasPrefix(name, "richedit") || strings.HasPrefix(name, "windowsforms10.edit.")
+}
+
+func messageClass(h w.HWND) string {
+	var class [128]uint16
+	w.GetClassNameW(h, &class[0], int32(len(class)))
+	return strings.ToLower(syscall.UTF16ToString(class[:]))
+}
+
+// WinForms 数值框及可编辑组合框把字符输入交给内部 Edit。
+func compositeEdit(parent w.HWND) (w.HWND, error) {
+	var match w.HWND
+	child, _ := w.GetWindow(parent, w.GW_CHILD)
+	for range 64 {
+		if child == 0 {
+			if match == 0 {
+				return 0, Fail("action_unavailable", "no writable edit child")
+			}
+			return match, nil
+		}
+		if editClass(messageClass(child)) && w.IsWindowVisible(child) != 0 {
+			if match != 0 {
+				return 0, Fail("action_unavailable", "ambiguous edit child")
+			}
+			match = child
+		}
+		child, _ = w.GetWindow(child, w.GW_HWNDNEXT)
+	}
+	return 0, Fail("action_unavailable", "edit child search limit")
+}
+
 func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *Element, op string, in Input) (func() error, error) {
 	root, err := hwnd(target.ID)
 	if err != nil {
@@ -68,6 +100,7 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		return nil, Fail("window_blocked", target.ID)
 	}
 	var h w.HWND
+	var container w.HWND
 	var data w.LPARAM
 	if old != nil {
 		now, err := b.ResolveAction(ctx, target, old.ID)
@@ -82,16 +115,25 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		if e.Get_CachedNativeWindowHandle(&original) < 0 || e.Get_CurrentNativeWindowHandle(&h) < 0 || h == 0 || h != original {
 			return nil, Fail("action_unavailable", "native child required")
 		}
-		var class [64]uint16
-		w.GetClassNameW(h, &class[0], int32(len(class)))
-		name := strings.ToLower(syscall.UTF16ToString(class[:]))
+		name := messageClass(h)
 		edit := (now.ControlType == "edit" || now.ControlType == "combo_box") && (slices.Contains(now.AvailableActions, "set_value") || slices.Contains(now.AvailableActions, "legacy_set_value"))
-		if h == root || !edit && !(op == "key" && slices.Contains([]string{"list", "tree", "combo_box", "tab", "data_grid", "document"}, now.ControlType)) && !(now.ControlType == "document" && strings.HasPrefix(name, "richedit")) {
+		if h != root && (now.ControlType == "spinner" || now.ControlType == "combo_box" && op == "type") {
+			container = h
+			h, err = compositeEdit(container)
+			if err != nil {
+				return nil, err
+			}
+			name = messageClass(h)
+			edit = true
+		}
+		keyTarget := op == "key" && slices.Contains([]string{"list", "tree", "combo_box", "tab", "data_grid", "document"}, now.ControlType)
+		document := now.ControlType == "document" && strings.HasPrefix(name, "richedit")
+		if h == root || !edit && !keyTarget && !document {
 			return nil, Fail("action_unavailable", "expected a writable field or native keyboard control")
 		}
-		if strings.HasPrefix(name, "richedit") || name == "edit" || strings.HasPrefix(name, "windowsforms10.edit.") {
+		if editClass(name) {
 			style, _ := w.GetWindowLongPtrW(h, w.GWL_STYLE)
-			if style&uintptr(w.ES_PASSWORD|w.ES_READONLY) != 0 {
+			if style == 0 || style&uintptr(w.ES_PASSWORD|w.ES_READONLY) != 0 {
 				return nil, Fail("action_unavailable", "protected edit")
 			}
 		}
@@ -121,12 +163,23 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		if ok == 0 || winRect(rect) != target.Bounds || w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
 			return Fail("stale_snapshot", "message target changed")
 		}
-		send := func(msg uint32, param w.WPARAM, lp w.LPARAM) error {
+		checkRecipient := func() error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
 				return Fail("stale_snapshot", "message recipient changed")
+			}
+			if container != 0 {
+				if parent, _ := w.GetParent(h); parent != container || w.IsWindowEnabled(container) == 0 {
+					return Fail("stale_snapshot", "edit parent changed")
+				}
+			}
+			return nil
+		}
+		send := func(msg uint32, param w.WPARAM, lp w.LPARAM) error {
+			if err := checkRecipient(); err != nil {
+				return err
 			}
 			_, err := sendControlMessage(h, msg, param, lp)
 			return err
@@ -137,14 +190,11 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		case "click", "drag":
 			down, double, up, mask := buttonMessages(in.Button)
 			for i := 0; i < max(1, in.Count); i++ {
-				if err := ctx.Err(); err != nil {
+				if err := checkRecipient(); err != nil {
 					return err
 				}
 				if i == 1 {
 					down = double
-				}
-				if w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
-					return Fail("stale_snapshot", "button recipient changed")
 				}
 				_, err := sendControlMessage(h, down, mask, data)
 				if err == nil && op == "drag" {
@@ -189,10 +239,13 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 			case "delete", "home", "end", "pageup", "pagedown", "left", "right", "up", "down":
 				flags |= 1 << 24
 			}
-			if err := ctx.Err(); err != nil {
+			if err := checkRecipient(); err != nil {
 				return err
 			}
 			_, down := sendControlMessage(h, w.WM_KEYDOWN, w.WPARAM(vk), flags)
+			if w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID || w.GetAncestor(h, w.GA_ROOT) != root {
+				return errors.Join(down, Fail("stale_snapshot", "key recipient changed"))
+			}
 			_, up := sendControlMessage(h, w.WM_KEYUP, w.WPARAM(vk), flags|3<<30)
 			return errors.Join(down, up)
 		case "type":

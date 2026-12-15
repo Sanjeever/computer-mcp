@@ -35,6 +35,14 @@ func TestMessagePoint(t *testing.T) {
 	}
 }
 
+func TestEditClasses(t *testing.T) {
+	for name, want := range map[string]bool{"edit": true, "richedit50w": true, "windowsforms10.edit.app.0.378734a": true, "windowsforms10.button.app.0": false, "static": false} {
+		if editClass(name) != want {
+			t.Errorf("edit class %q", name)
+		}
+	}
+}
+
 func TestProcessAccess(t *testing.T) {
 	a := processAccess(w.GetCurrentProcess())
 	unknown := processAccess(0)

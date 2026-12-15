@@ -4,7 +4,7 @@
   "automation_id": "Windows UIA AutomationId, exact case-sensitive filter. Use element_id to act. A filtered miss does not mean the window lacks controls.",
   "interactive_only": "Windows tree filter. Return controls with available_actions.",
   "visible_only": "Windows tree filter. Skip controls reported offscreen. Covered windows may still match.",
-  "computer_background": "Windows only. Explicitly send window messages without physical input. Use a window-capture point for click, move or scroll, or a path for drag. For key or type use a supported native element_id. Effects and focus changes depend on the app. Check delivery and reobserve, never automatically repeat.",
+  "computer_background": "Windows only. Explicitly send window messages without physical input. Use a window-capture point for click, move or scroll, or a path for drag. For key or type use a supported native element_id. Editable combos and spinners need a unique edit child for typing. Effects and focus changes depend on the app. Check delivery and reobserve, never automatically repeat.",
   "op": "click (button and count), move (optional hover_ms), drag (path, duration_ms), scroll (delta_x or delta_y), key (one key) or type (text).",
   "key": "One non-modifier key. For characters use type.",
   "computer_read": "Read current Windows document, field or label text from a snapshot element without consuming the snapshot. Passwords are excluded. Continue at next_offset while present.",
