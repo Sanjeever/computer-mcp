@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 	"unsafe"
 
@@ -60,10 +61,33 @@ func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.
 	}
 	if n.Checked != nil {
 		n.AvailableActions = []string{"check", "uncheck"}
-	} else if kind == w.UIA_ButtonControlTypeId && cachedBool(e, w.UIA_IsInvokePatternAvailablePropertyId, true) &&
-		cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
-		n.AvailableActions = []string{"invoke"}
+	} else if kind == w.UIA_ButtonControlTypeId {
+		var h w.HWND
+		if e.Get_CachedNativeWindowHandle(&h) >= 0 && standardButton(h, "invoke") ||
+			cachedBool(e, w.UIA_IsInvokePatternAvailablePropertyId, true) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
+			n.AvailableActions = []string{"invoke"}
+		}
 	}
+}
+
+func standardButton(h w.HWND, action string) bool {
+	if h == 0 {
+		return false
+	}
+	var class [64]uint16
+	w.GetClassNameW(h, &class[0], int32(len(class)))
+	if !strings.EqualFold(syscall.UTF16ToString(class[:]), "Button") {
+		return false
+	}
+	style, _ := w.GetWindowLongPtrW(h, w.GWL_STYLE)
+	if style&uintptr(w.WS_CHILD) == 0 {
+		return false
+	}
+	kind := int32(style) & w.BS_TYPEMASK
+	if action == "invoke" {
+		return kind == w.BS_PUSHBUTTON || kind == w.BS_DEFPUSHBUTTON
+	}
+	return kind == w.BS_AUTOCHECKBOX
 }
 
 func (b *winBackend) ResolveAction(ctx context.Context, target Window, id string) (Element, error) {
@@ -113,10 +137,56 @@ func (b *winBackend) ResolveAction(ctx context.Context, target Window, id string
 	return Element{}, Fail("stale_snapshot", "UIA window membership unverified")
 }
 
+func sendControlMessage(h w.HWND, msg uint32, param w.WPARAM, data w.LPARAM) (uintptr, error) {
+	var result uintptr
+	if ok, code := w.SendMessageTimeoutW(h, msg, param, data, w.SMTO_ABORTIFHUNG|w.SMTO_ERRORONEXIT, 500, &result); ok == 0 {
+		return 0, Fail("native_error", "SendMessageTimeoutW: "+code.Error())
+	}
+	return result, nil
+}
+
 func (b *winBackend) PerformAction(ctx context.Context, id, action, value string) error {
 	e := b.elements[id]
 	if e == nil {
 		return Fail("stale_snapshot", id)
+	}
+	// 标准 Button 的 UIA 代理可能在 Toggle 时激活窗口。
+	if action == "invoke" || action == "check" || action == "uncheck" {
+		var h w.HWND
+		if err := hr(e.Get_CurrentNativeWindowHandle(&h)); err != nil {
+			return err
+		}
+		if standardButton(h, action) {
+			var original w.HWND
+			if e.Get_CachedNativeWindowHandle(&original) < 0 || original != h {
+				return Fail("stale_snapshot", id)
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			parent, _ := w.GetParent(h)
+			id, _ := w.GetDlgCtrlID(h)
+			if parent == 0 || w.IsWindowEnabled(h) == 0 || w.IsWindowEnabled(parent) == 0 {
+				return Fail("action_unavailable", action)
+			}
+			if action != "invoke" {
+				var state w.WPARAM
+				if action == "check" {
+					state = 1
+				}
+				if _, err := sendControlMessage(h, w.BM_SETCHECK, state, 0); err != nil {
+					return err
+				}
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if current, _ := w.GetParent(h); current != parent {
+				return Fail("stale_snapshot", "button parent changed")
+			}
+			_, err := sendControlMessage(parent, w.WM_COMMAND, w.WPARAM(uint16(id))|w.WPARAM(w.BN_CLICKED)<<16, w.LPARAM(h))
+			return err
+		}
 	}
 	switch action {
 	case "invoke":

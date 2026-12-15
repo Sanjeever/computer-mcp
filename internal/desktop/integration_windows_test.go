@@ -116,9 +116,16 @@ func TestWindowsFixtureProcess(t *testing.T) {
 		targets = append(targets, fixture.Popup)
 	}
 	var mouseEvents []string
+	var deactivations uintptr
 	for _, target := range targets {
 		var original uintptr
 		procedure := syscall.NewCallback(func(h w.HWND, message uint32, param w.WPARAM, data w.LPARAM) w.LRESULT {
+			if h == root && message == w.WM_ACTIVATE && uint32(param)&0xffff == w.WA_INACTIVE {
+				deactivations++
+			}
+			if h == root && message == w.WM_APP+1 {
+				return w.LRESULT(deactivations)
+			}
 			if actionButton != 0 && message == w.WM_COMMAND && w.HWND(data) == actionButton && uint32(param)>>16 == w.BN_CLICKED {
 				w.SetWindowTextW(fixture.ActionEdit, w.StrToPwstr("submitted"))
 				return 0
@@ -327,12 +334,34 @@ func requireFixtureActive(t *testing.T, fixture windowsFixture) {
 	}
 }
 
+// 在测试窗口内记录所有失活事件，捕捉前后台瞬间切换。
+func watchFixtureFocus(t *testing.T, f windowsFixture) func() {
+	t.Helper()
+	requireFixtureActive(t, f)
+	root, err := hwnd(f.Window.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := fixtureMessage(t, root, w.WM_APP+1, 0, 0)
+	return func() {
+		t.Helper()
+		if other, err := hwnd(f.InactiveID); err == nil && w.GetForegroundWindow() == other {
+			t.Fatal("background target took foreground")
+		}
+		requireFixtureActive(t, f)
+		if fixtureMessage(t, root, w.WM_APP+1, 0, 0) != count {
+			t.Fatal("fixture lost foreground during background operation")
+		}
+	}
+}
+
 func TestNativeWindowsBackgroundActions(t *testing.T) {
 	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
 	b, f := startWindowsFixture(t)
 	actions := b.(ActionBackend)
 	ctx := t.Context()
 	target := Window{ID: f.InactiveID, PID: f.Window.PID}
+	checkFocus := watchFixtureFocus(t, f)
 	var before w.POINT
 	if ok, code := w.GetCursorPos(&before); ok == 0 {
 		t.Fatal(code)
@@ -380,14 +409,14 @@ func TestNativeWindowsBackgroundActions(t *testing.T) {
 		if !matched {
 			t.Fatalf("%s did not produce expected fixture state", action)
 		}
-		requireFixtureActive(t, f)
+		checkFocus()
 		var after w.POINT
 		if ok, _ := w.GetCursorPos(&after); ok == 0 || after != before {
 			t.Fatalf("%s moved pointer", action)
 		}
 		focus, err := b.Focus(f.Window)
 		if err != nil || !focus.Focused || focus.Value != "" {
-			t.Fatalf("%s disturbed foreground edit: %v", action, err)
+			t.Fatalf("%s disturbed foreground edit: focused=%v type=%s text_length=%d err=%v", action, focus.Focused, focus.ControlType, len(focus.Value), err)
 		}
 	}
 }
@@ -505,6 +534,63 @@ func startWindowsObservationFixture(t *testing.T) (windowsFixture, func(string, 
 		return false
 	}
 	return fixture, call
+}
+
+func TestNativeWindowsFormWorkflow(t *testing.T) {
+	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
+	f, call := startWindowsObservationFixture(t)
+	checkFocus := watchFixtureFocus(t, f)
+	start := time.Now()
+	calls, size := 0, 0
+	var snap windowsObservation
+	run := func(tool string, args map[string]any, out any) {
+		t.Helper()
+		var raw json.RawMessage
+		if call(tool, args, &raw) {
+			t.Fatal("unexpected screenshot")
+		}
+		size += len(raw)
+		calls++
+		if err := json.Unmarshal(raw, out); err != nil {
+			t.Fatal(err)
+		}
+		checkFocus()
+	}
+	run("computer_observe", map[string]any{"window_id": f.InactiveID}, &snap)
+	for _, op := range []string{"set_value", "check", "invoke"} {
+		t.Logf("action=%s", op)
+		var id string
+		for _, e := range snap.Elements {
+			if slices.Contains(e.AvailableActions, op) && (op != "invoke" || e.Name == "Fixture submit") {
+				id = e.ID
+				break
+			}
+		}
+		if id == "" {
+			t.Fatalf("missing %s", op)
+		}
+		args := map[string]any{"snapshot_id": snap.SnapshotID, "element_id": id, "action": op, "observe_after": map[string]any{}}
+		if op == "set_value" {
+			args["value"] = "fixture"
+		}
+		var receipt struct {
+			Delivery    string
+			Observation windowsObservation
+		}
+		run("computer_action", args, &receipt)
+		want := "delivered_verified"
+		if op == "invoke" {
+			want = "delivered_unverified"
+		}
+		if receipt.Delivery != want || receipt.Observation.Window.ID != f.InactiveID {
+			t.Fatalf("%s: invalid receipt %s", op, receipt.Delivery)
+		}
+		snap = receipt.Observation
+	}
+	if fixtureMessage(t, f.ActionBox, w.BM_GETCHECK, 0, 0) != 1 || fixtureText(t, f.ActionEdit) != "submitted" {
+		t.Fatal("form did not complete")
+	}
+	t.Logf("form calls=%d images=0 response_bytes=%d elapsed=%v", calls, size, time.Since(start))
 }
 
 func TestNativeWindowsClickObservation(t *testing.T) {

@@ -81,6 +81,8 @@ macOS floating tool panels are listed as separate windows. Observe and interact 
 
 ### Background accessibility actions
 
+Standard Windows push buttons and auto checkboxes send a native command notification to their parent. Applications can respond differently to a notification and a physical click.
+
 On Windows, `role` matches either the localized native role or the stable `control_type` (e.g. `button`, `check_box`, `combo_box`, `list_item`). Compact filtering uses the stable type across UI languages.
 
 Choose an action listed in the element's `available_actions`. An omitted list means no supported action was found. Checkboxes with a known binary state also report `checked`. Use the latest window snapshot and the element ID from that snapshot. For example, to ensure a checkbox is on, call `computer_action` with these arguments.

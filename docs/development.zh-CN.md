@@ -27,6 +27,8 @@ pnpm pack:check
 
 ## 架构决定
 
+Windows 测试中，UIA Toggle 和 BM_CLICK 都曾激活被遮挡的窗口。标准 Win32 按钮和自动复选框直接向父窗口发送有超时限制的 BN_CLICKED 通知。自动复选框先设置目标状态。超时可能留下部分效果，服务不会重放操作。
+
 后端固定在一个 OS 线程上执行，以保证 UIA COM 对象的生命周期。原生 provider 调用可能超出请求时限，工作线程会持有用户级锁直至调用返回，避免操作重叠。[请求限制](usage.zh-CN.md#限制与行为)
 
 `computer_action` 使用保留的 AX 或 UIA 元素。被遮挡的窗口无法通过屏幕命中检查，因此后端直接验证控件所属的原生窗口。macOS 使用 AXPress 或可写的 AXValue。Windows 关闭 UIA AutoSetFocus，使用 Invoke、Value 和 Toggle 模式。两端都要求按压类控件有名称，并排除名称以省略号结尾的控件。这类名称通常表示会打开对话框，仍无法预测应用的所有行为。
@@ -48,6 +50,8 @@ Windows 后续观察通过前台 GUI 线程的菜单状态识别原生菜单，�
 过渡采集在现有桌面工作线程上采样固定的屏幕区域。Windows 采样复用屏幕截图路径，在每次读取截图结束后、缩放和编码之前记录时间。该时间描述采样时刻，可能与合成器呈现画面的时间不同。帧比较使用缩放后的 RGB 数据，先于 JPEG 编码。任一颜色通道的变化达到 16 时，该像素计为变化。拼图保留首尾帧，并从最多四组中间帧中各选像素变化最多的一帧。
 
 ## 验证
+
+`TestNativeWindowsFormWorkflow` 通过 stdio 操作被遮挡的表单，记录启动后的 MCP 调用次数、响应字节数、图片数和耗时。前台测试窗口记录每一次失活，包括短暂切换。对比 Agent 时固定模型、推理强度、客户端、分辨率和任务，单独记录模型轮次、输入输出 Token 和完成情况。
 
 macOS 的 `TestNativeBackgroundActions` 和 Windows 的 `TestNativeWindowsBackgroundActions` 在另一个测试窗口位于前台时执行四种动作。请保持鼠标静止。测试检查目标状态、前台焦点、鼠标位置，并验证后端拒绝归属其他窗口的引用。macOS 服务端测试还通过 stdio 验证后台文本替换和后续快照。
 

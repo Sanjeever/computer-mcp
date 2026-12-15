@@ -27,6 +27,8 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 ## Architecture decisions
 
+On Windows, both UIA Toggle and BM_CLICK activated the covered fixture on some runs. Standard Win32 push buttons and auto checkboxes use a bounded parent notification (BN_CLICKED) instead. Auto checkboxes set the requested state before notification. A timeout can leave a partial effect, so the server never replays the action.
+
 The backend uses one locked OS thread to preserve UIA COM lifetimes. Provider calls can outlive the request deadline, so the worker retains the per-user lock until the native call returns to prevent an overlapping operation. See the [request limits](usage.md#limits-and-behavior).
 
 `computer_action` uses retained AX or UIA elements. A covered window cannot pass screen hit testing, so the backend verifies the element's native window instead. macOS uses AXPress or a writable AXValue. Windows disables UIA AutoSetFocus and uses Invoke, Value and Toggle patterns. Both limit press actions to named controls and exclude labels ending in an ellipsis, a convention for opening dialogs. This cannot predict all application behavior.
@@ -48,6 +50,8 @@ Windows element clicks use UIA bounds in physical desktop pixels. Windows 10 can
 Windows follow-up checks the foreground GUI thread's menu state for native menus and the owner chain for titleless foreground popups. A screen capture stays within the verified menu bounds. The server checks menu identity and geometry again after observation and before using the menu snapshot for input.
 
 ## Verification
+
+`TestNativeWindowsFormWorkflow` drives a covered form over stdio and logs MCP calls, response bytes, images and elapsed time after startup. The foreground fixture counts every deactivation, including temporary ones. For agent comparisons use the same model, effort, client, resolution and task across runs. Record model turns, input/output tokens and completion separately from these transport measurements.
 
 [CI](../.github/workflows/ci.yml) packs the launcher once on Linux to preserve the executable mode of its entry point. Both native jobs install and test that tarball, then upload their respective platform packages. Use the CI macOS deployment environment when running Go tests or vet directly. [`build:native`](../scripts/native.ts) sets the deployment target for native builds.
 

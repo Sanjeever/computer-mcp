@@ -87,6 +87,8 @@ macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window
 
 ### 后台无障碍动作
 
+Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应用对通知与物理点击的响应可能不同。
+
 Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_type`（如 `button`、`check_box`、`combo_box`、`list_item`）。精简模式按稳定类型过滤，适用于不同界面语言。
 
 从控件的 `available_actions` 中选择动作。未返回该字段表示没有发现受支持的动作。复选框状态明确时还会返回 `checked`。使用最新窗口快照及其中的元素 ID。例如，要确保复选框已勾选，可用以下参数调用 `computer_action`。
