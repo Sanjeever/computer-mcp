@@ -36,6 +36,18 @@ func controlTypeName(kind w.UIA_CONTROLTYPE_ID) string {
 	return names[i]
 }
 
+func cachedInt(e *w.IUIAutomationElement, property w.UIA_PROPERTY_ID) (int32, bool) {
+	var v w.VARIANT
+	if e.GetCachedPropertyValueEx(property, 1, &v) < 0 {
+		return 0, false
+	}
+	defer w.VariantClear(&v)
+	if v.Vt != w.VT_I4 {
+		return 0, false
+	}
+	return *v.LVal(), true
+}
+
 func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.UIA_CONTROLTYPE_ID) {
 	if kind == w.UIA_EditControlTypeId {
 		if n.Enabled && readable && utf8.RuneCountInString(n.Value) <= 1024 &&
@@ -66,6 +78,31 @@ func cachedActions(e *w.IUIAutomationElement, n *Element, readable bool, kind w.
 		if e.Get_CachedNativeWindowHandle(&h) >= 0 && standardButton(h, "invoke") ||
 			cachedBool(e, w.UIA_IsInvokePatternAvailablePropertyId, true) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
 			n.AvailableActions = []string{"invoke"}
+		} else if cachedBool(e, w.UIA_IsLegacyIAccessiblePatternAvailablePropertyId, true) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, false) {
+			if role, ok := cachedInt(e, w.UIA_LegacyIAccessibleRolePropertyId); ok && uint32(role) == w.ROLE_SYSTEM_PUSHBUTTON {
+				n.AvailableActions = []string{"legacy_invoke"}
+			}
+		}
+	}
+	switch kind {
+	case w.UIA_ListItemControlTypeId, w.UIA_TabItemControlTypeId, w.UIA_TreeItemControlTypeId, w.UIA_RadioButtonControlTypeId:
+		if cachedBool(e, w.UIA_IsSelectionItemPatternAvailablePropertyId, true) {
+			var v w.VARIANT
+			if e.GetCachedPropertyValueEx(w.UIA_SelectionItemIsSelectedPropertyId, 1, &v) >= 0 {
+				defer w.VariantClear(&v)
+				if v.Vt == w.VT_BOOL {
+					selected := *v.BoolVal() != 0
+					n.Selected = &selected
+					n.AvailableActions = append(n.AvailableActions, "select")
+				}
+			}
+		}
+	}
+	if (kind == w.UIA_ComboBoxControlTypeId || kind == w.UIA_TreeItemControlTypeId) && cachedBool(e, w.UIA_IsExpandCollapsePatternAvailablePropertyId, true) {
+		if state, ok := cachedInt(e, w.UIA_ExpandCollapseExpandCollapseStatePropertyId); ok && (state == 0 || state == 1) {
+			expanded := state == 1
+			n.Expanded = &expanded
+			n.AvailableActions = append(n.AvailableActions, "expand", "collapse")
 		}
 	}
 }
@@ -189,6 +226,52 @@ func (b *winBackend) PerformAction(ctx context.Context, id, action, value string
 		}
 	}
 	switch action {
+	case "select":
+		var p *w.IUIAutomationSelectionItemPattern
+		if err := hr(e.GetCurrentPatternAs(w.UIA_SelectionItemPatternId, &w.IID_IUIAutomationSelectionItemPattern, unsafe.Pointer(&p))); err != nil {
+			return err
+		}
+		if p != nil {
+			defer p.Release()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return hr(p.Select())
+		}
+	case "expand", "collapse":
+		var p *w.IUIAutomationExpandCollapsePattern
+		if err := hr(e.GetCurrentPatternAs(w.UIA_ExpandCollapsePatternId, &w.IID_IUIAutomationExpandCollapsePattern, unsafe.Pointer(&p))); err != nil {
+			return err
+		}
+		if p != nil {
+			defer p.Release()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if action == "expand" {
+				return hr(p.Expand())
+			}
+			return hr(p.Collapse())
+		}
+	case "legacy_invoke":
+		var p *w.IUIAutomationLegacyIAccessiblePattern
+		if err := hr(e.GetCurrentPatternAs(w.UIA_LegacyIAccessiblePatternId, &w.IID_IUIAutomationLegacyIAccessiblePattern, unsafe.Pointer(&p))); err != nil {
+			return err
+		}
+		if p != nil {
+			defer p.Release()
+			var role uint32
+			if err := hr(p.Get_CurrentRole(&role)); err != nil {
+				return err
+			}
+			if role != w.ROLE_SYSTEM_PUSHBUTTON {
+				return Fail("stale_snapshot", id)
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return hr(p.DoDefaultAction())
+		}
 	case "invoke":
 		var p *w.IUIAutomationInvokePattern
 		if err := hr(e.GetCurrentPatternAs(w.UIA_InvokePatternId, &w.IID_IUIAutomationInvokePattern, unsafe.Pointer(&p))); err != nil {

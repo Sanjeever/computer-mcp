@@ -81,6 +81,8 @@ macOS floating tool panels are listed as separate windows. Observe and interact 
 
 ### Background accessibility actions
 
+Windows advertises `select` on supported list items, tabs, tree items and radio buttons. Select the item itself without a value. This can replace an existing selection. Use `expand` or `collapse` on supported tree items and combo boxes. These actions read back `selected` or `expanded`. A button offering `legacy_invoke` uses the MSAA default action and returns `delivered_unverified`. Opening a list can change focus.
+
 Standard Windows push buttons and auto checkboxes send a native command notification to their parent. Applications can respond differently to a notification and a physical click.
 
 On Windows, `role` matches either the localized native role or the stable `control_type` (e.g. `button`, `check_box`, `combo_box`, `list_item`). Compact filtering uses the stable type across UI languages.

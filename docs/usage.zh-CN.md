@@ -87,6 +87,8 @@ macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window
 
 ### 后台无障碍动作
 
+Windows 在支持的列表项、选项卡、树项和单选按钮上提供 `select`。直接选择项目，无需传值，可能替换已有选择。支持的树项和组合框提供 `expand` 和 `collapse`。这些操作回读 `selected` 或 `expanded`。提供 `legacy_invoke` 的按钮使用 MSAA 默认动作，返回 `delivered_unverified`。展开列表可能改变焦点。
+
 Windows 标准按钮和自动复选框向父窗口发送原生命令通知。应用对通知与物理点击的响应可能不同。
 
 Windows 的 `role` 筛选同时支持本地化原生角色和稳定的 `control_type`（如 `button`、`check_box`、`combo_box`、`list_item`）。精简模式按稳定类型过滤，适用于不同界面语言。

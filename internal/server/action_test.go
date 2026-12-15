@@ -44,7 +44,13 @@ func (b *actionDesktop) PerformAction(_ context.Context, id, op, value string) e
 		b.nodes[0].Checked = &next
 	case "set_value":
 		b.nodes[0].Value = value
-	case "invoke":
+	case "select":
+		selected := true
+		b.nodes[0].Selected = &selected
+	case "expand", "collapse":
+		expanded := op == "expand"
+		b.nodes[0].Expanded = &expanded
+	case "invoke", "legacy_invoke":
 		b.nodes[0].Name = "Done"
 	default:
 		return errors.New("unexpected action")
@@ -63,6 +69,12 @@ func setupAction(t *testing.T, op string) (*state, *actionDesktop, ActionArgs) {
 	n.AvailableActions = []string{op}
 	a := ActionArgs{ElementID: n.ID, Action: op}
 	switch op {
+	case "select":
+		selected := false
+		n.Selected = &selected
+	case "expand", "collapse":
+		expanded := op == "collapse"
+		n.Expanded = &expanded
 	case "check", "uncheck":
 		checked := op == "uncheck"
 		n.Checked = &checked
@@ -128,7 +140,7 @@ func TestActionFollowUpFailureKeepsReceipt(t *testing.T) {
 }
 
 func TestBackgroundActions(t *testing.T) {
-	for _, op := range []string{"invoke", "check", "uncheck", "set_value"} {
+	for _, op := range []string{"invoke", "check", "uncheck", "set_value", "select", "expand", "collapse", "legacy_invoke"} {
 		t.Run(op, func(t *testing.T) {
 			s, b, a := setupAction(t, op)
 			a.ObserveAfter = &ActionObservation{}
@@ -138,7 +150,7 @@ func TestBackgroundActions(t *testing.T) {
 			}
 			got := r.value.(actionResult)
 			want := "delivered_verified"
-			if op == "invoke" {
+			if op == "invoke" || op == "legacy_invoke" {
 				want = "delivered_unverified"
 			}
 			if got.Delivery != want || got.Observation == nil || got.Observation.Window.ID != "w1" ||
@@ -146,7 +158,7 @@ func TestBackgroundActions(t *testing.T) {
 				t.Fatalf("unexpected result: %+v", got)
 			}
 			requireCode(t, action(t.Context(), s, a), "stale_snapshot")
-			if op != "invoke" {
+			if op != "invoke" && op != "legacy_invoke" {
 				a.SnapshotID, a.ObserveAfter = s.snapshot.ID, nil
 				r = action(t.Context(), s, a)
 				if r.err != nil || !r.value.(actionResult).AlreadySatisfied || b.dispatches != 1 || s.snapshot == nil {

@@ -71,6 +71,9 @@ func New() (Backend, error) {
 		w.UIA_IsInvokePatternAvailablePropertyId, w.UIA_IsExpandCollapsePatternAvailablePropertyId,
 		w.UIA_IsValuePatternAvailablePropertyId, w.UIA_ValueIsReadOnlyPropertyId,
 		w.UIA_IsTogglePatternAvailablePropertyId, w.UIA_ToggleToggleStatePropertyId,
+		w.UIA_IsSelectionItemPatternAvailablePropertyId, w.UIA_SelectionItemIsSelectedPropertyId,
+		w.UIA_ExpandCollapseExpandCollapseStatePropertyId,
+		w.UIA_IsLegacyIAccessiblePatternAvailablePropertyId, w.UIA_LegacyIAccessibleRolePropertyId,
 	} {
 		if err = hr(b.cache.AddProperty(property)); err != nil {
 			return fail(err)

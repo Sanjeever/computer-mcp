@@ -44,6 +44,10 @@ func (a ActionArgs) satisfied(e desktop.Element) bool {
 		return slices.Contains(e.AvailableActions, "set_value") && e.Value == *a.Value
 	case "check", "uncheck":
 		return e.Checked != nil && *e.Checked == (a.Action == "check")
+	case "select":
+		return e.Selected != nil && *e.Selected
+	case "expand", "collapse":
+		return e.Expanded != nil && *e.Expanded == (a.Action == "expand")
 	}
 	return false
 }
@@ -66,12 +70,12 @@ func action(ctx context.Context, s *state, a ActionArgs) response {
 				return invalid("value exceeds 1024 UTF-16 units")
 			}
 		}
-	case "invoke", "check", "uncheck":
+	case "invoke", "legacy_invoke", "check", "uncheck", "select", "expand", "collapse":
 		if a.Value != nil {
 			return invalid("value requires set_value")
 		}
 	default:
-		return invalid("action: invoke, set_value, check, uncheck")
+		return invalid("unknown accessibility action")
 	}
 	snap, err := s.latestSnapshot(a.SnapshotID)
 	if err != nil {
@@ -139,7 +143,7 @@ func action(ctx context.Context, s *state, a ActionArgs) response {
 		}
 		result.Delivery = "delivered_unverified"
 		s.publishAction(result)
-		if a.Action != "invoke" {
+		if a.Action != "invoke" && a.Action != "legacy_invoke" {
 			desktop.ReportStage(ctx, "action_verify")
 			if err := a.verify(ctx, b, w, old); err != nil {
 				return response{value: result, err: err}
@@ -173,7 +177,7 @@ func (a ActionArgs) verify(ctx context.Context, b desktop.ActionBackend, w deskt
 		if err != nil {
 			return err
 		}
-		if now.ID != old.ID || now.Role != old.Role || now.Password {
+		if now.ID != old.ID || now.Role != old.Role || now.ControlType != old.ControlType || now.Password {
 			return desktop.Fail("stale_snapshot", old.ID)
 		}
 		if a.satisfied(now) {

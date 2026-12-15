@@ -130,6 +130,8 @@ type Element struct {
 	OCRText          string   `json:"ocr_text,omitempty"`
 	AvailableActions []string `json:"available_actions,omitempty"`
 	Checked          *bool    `json:"checked,omitempty"`
+	Selected         *bool    `json:"selected,omitempty"`
+	Expanded         *bool    `json:"expanded,omitempty"`
 }
 
 // ActionBackend operates on retained accessibility objects on the desktop worker.
