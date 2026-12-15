@@ -70,6 +70,7 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 | `computer_window`  | 列出、激活、移动和调整窗口         |
 | `computer_observe` | 有界无障碍树及可选 JPEG 截图       |
 | `computer_read`    | 分段读取 Windows 控件文本          |
+| `computer_background` | 显式发送 Windows 窗口消息 |
 | `computer_action`  | 后台操作按钮、文本框和复选框       |
 | `computer_click`   | 点击快照元素或图片坐标             |
 | `computer_move`    | 移动鼠标到图片坐标，可选悬停       |
@@ -87,6 +88,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 macOS 浮动工具面板作为独立窗口列出。应按面板自身的 `window_id` 和截图观察和操作。应用处于前台时，非键盘焦点面板可返回 `mouse_active:true`、`active:false`。激活操作可确认这一可接收鼠标的状态，无须让面板取得键盘焦点；键盘输入仍要求 `active:true`。
 
 ### 后台无障碍动作
+
+Windows 的 `computer_background` 直接发送窗口消息，不移动系统鼠标或注入物理按键。优先选择控件已列出的动作。传当前 `snapshot_id` 和 `op`。`click`（左键单击）或 `scroll`（沿用滚轮增量）使用 `capture_mode:"window"` 图片客户区内的 `point`，排除屏幕截图和菜单。`type` 需要可写原生 Edit 或 RichEdit 的 `element_id` 和 `text`（1～4096 字节，无 NUL）。`key` 向这些控件或原生列表框发送一个非修饰键 `key`，不支持组合键。输入字符用 `type`。应用可能改变焦点或忽略消息。成功返回 `delivery:"delivered_unverified"`。派发后或收到 `unknown` 时先重新观察，再决定后续操作。服务不会改用物理输入重试。
 
 Windows 上向 `computer_read` 传 `snapshot_id` 和 `element_id` 可读取文档、标签或字段的当前文本。读取保留快照，排除密码控件。`source` 标明 `text_pattern`、`win32`、`value` 或 `name`。`offset` 从零开始按 Unicode 码点计数。`max_chars` 默认 4000，范围 1～16000。返回 `next_offset` 时可继续读取。达到 65536 字符上限时即使 `truncated:true` 也不再提供下一页。两次读取间内容可能变化。
 

@@ -63,7 +63,8 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 | `computer_status`  | Platform, permission/capability checks, display bounds    |
 | `computer_window`  | List, activate, move and resize windows                   |
 | `computer_observe` | Bounded accessibility tree and optional JPEG screenshot   |
-| `computer_read`    | Read a range of Windows control text                     |
+| `computer_read`    | Read a range of Windows control text                      |
+| `computer_background` | Send explicit Windows control or mouse messages |
 | `computer_action`  | Operate buttons, fields and checkboxes in the background  |
 | `computer_click`   | Click a snapshot element or image point                   |
 | `computer_move`    | Move the mouse to an image point, optionally hover        |
@@ -81,6 +82,8 @@ Start with `computer_window({"action":"list"})`, then call `computer_observe` wi
 macOS floating tool panels are listed as separate windows. Observe and interact with their own `window_id` and image. A non-key panel may report `mouse_active:true` while `active:false` when its application is frontmost. Activation can confirm this mouse-ready state without giving the panel keyboard focus; keyboard input still requires `active:true`.
 
 ### Background accessibility actions
+
+Windows `computer_background` sends window messages without moving the system pointer or injecting physical keys. Prefer advertised actions. Pass a fresh `snapshot_id` and `op`. For `click` (single left) or `scroll` (normal wheel deltas), use a `point` inside the client area of a `capture_mode:"window"` image. Screen captures and menus are ineligible. For `type`, supply `element_id` of a writable native Edit or RichEdit and `text` (1–4,096 bytes, no NUL). `key` sends one non-modifier `key` to those controls or a native list box. Use `type` for characters. No chords. The application can take focus or ignore messages. Success means `delivery:"delivered_unverified"`. After dispatch or `unknown`, observe before deciding on further input. There is no physical retry.
 
 On Windows, pass `snapshot_id` and `element_id` to `computer_read` for current document, label or field text. It preserves the snapshot and excludes password controls. `source` identifies `text_pattern`, `win32`, `value` or `name`. `offset` counts Unicode code points from zero. `max_chars` defaults to 4,000 (1–16,000). Continue at `next_offset` when present. At the 65,536-character boundary, `truncated:true` can have no continuation. Content can change between reads.
 

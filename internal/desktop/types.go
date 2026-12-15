@@ -140,6 +140,12 @@ type ActionBackend interface {
 	ResolveAction(context.Context, Window, string) (Element, error)
 	PerformAction(context.Context, string, string, string) error
 }
+
+// 准备和派发在同一桌面线程完成，校验失败时保留快照。
+type BackgroundBackend interface {
+	PrepareBackground(context.Context, Window, *Element, string, Input) (func() error, error)
+}
+
 type TextReader interface {
 	ReadText(context.Context, Window, Element, int) (string, string, error)
 }

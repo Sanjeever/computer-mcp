@@ -5,6 +5,16 @@ import (
 	"testing"
 )
 
+func TestMessagePoint(t *testing.T) {
+	data, err := messagePoint(w.POINT{X: -32768, Y: 32767})
+	if err != nil || data != 0x7fff8000 {
+		t.Fatalf("%x %v", data, err)
+	}
+	if _, err := messagePoint(w.POINT{X: 32768}); err == nil {
+		t.Fatal("coordinate wrapped")
+	}
+}
+
 func TestProcessAccess(t *testing.T) {
 	a := processAccess(w.GetCurrentProcess())
 	unknown := processAccess(0)

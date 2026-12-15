@@ -26,6 +26,7 @@ func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	register(s, e, c, "computer_window", false, window)
 	register(s, e, c, "computer_observe", true, observe)
 	register(s, e, c, "computer_read", true, readText)
+	register(s, e, c, "computer_background", false, background)
 	register(s, e, c, "computer_action", false, action)
 	register(s, e, c, "computer_click", false, click)
 	register(s, e, c, "computer_move", false, move)
@@ -67,7 +68,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 				message = c.Text("target_obscured_windows")
 			}
 			v := toolFailure{Code: code, Message: message, Detail: detail, Timing: r.timing}
-			if name == "computer_action" {
+			if name == "computer_action" || name == "computer_background" {
 				v.Delivery = "not_delivered"
 				if receipt, ok := r.value.(actionResult); ok {
 					v.Delivery = receipt.Delivery
