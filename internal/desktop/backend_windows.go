@@ -908,6 +908,10 @@ func (b *winBackend) Input(ctx context.Context, op string, in Input) (result err
 			events := make([]w.INPUT, 0, 128)
 			for start < len(chars) && len(events) < 128 {
 				c := chars[start]
+				// 保持 UTF-16 代理对在同一批次，避免在两个码元之间取消。
+				if len(events) == 126 && c >= 0xd800 && c <= 0xdbff {
+					break
+				}
 				start++
 				if c == '\r' || c == '\n' {
 					if c == '\r' && start < len(chars) && chars[start] == '\n' {
