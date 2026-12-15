@@ -34,6 +34,7 @@ type windowsFixture struct {
 	WindowCover w.HWND
 	ActionEdit  w.HWND
 	ActionBox   w.HWND
+	ActionCombo w.HWND
 }
 
 func TestWindowsFixtureProcess(t *testing.T) {
@@ -96,6 +97,18 @@ func TestWindowsFixtureProcess(t *testing.T) {
 		fixture.ActionEdit = control("EDIT", "", 0, 10)
 		fixture.ActionBox = control("BUTTON", "Fixture checkbox", w.WINDOW_STYLE(w.BS_AUTOCHECKBOX), 60)
 		actionButton = control("BUTTON", "Fixture submit", 0, 110)
+		if os.Getenv("COMPUTER_MCP_FORM") == "1" {
+			fixture.ActionCombo = control("COMBOBOX", "", w.WINDOW_STYLE(w.CBS_DROPDOWNLIST), 160)
+			for _, name := range []string{"Canada", "China", "Chile"} {
+				text := w.StrToPwstr(name)
+				added, _ := w.SendMessageW(fixture.ActionCombo, w.CB_ADDSTRING, 0, w.LPARAM(uintptr(unsafe.Pointer(text))))
+				runtime.KeepAlive(text)
+				if int32(added) < 0 {
+					t.Fatal("failed to initialize options")
+				}
+			}
+			w.SendMessageW(fixture.ActionCombo, w.CB_SETCURSEL, 0, 0)
+		}
 		fixture.InactiveID = windowID(other)
 		targets = append(targets, other)
 		if ok, code := w.SetWindowPos(other, w.HWND_BOTTOM, 0, 0, 0, 0, w.SWP_NOSIZE|w.SWP_NOMOVE|w.SWP_NOACTIVATE|w.SWP_SHOWWINDOW); ok == 0 {
@@ -117,6 +130,8 @@ func TestWindowsFixtureProcess(t *testing.T) {
 	}
 	var mouseEvents []string
 	var deactivations uintptr
+	var comboChanged bool
+	var submissions int
 	for _, target := range targets {
 		var original uintptr
 		procedure := syscall.NewCallback(func(h w.HWND, message uint32, param w.WPARAM, data w.LPARAM) w.LRESULT {
@@ -126,7 +141,24 @@ func TestWindowsFixtureProcess(t *testing.T) {
 			if h == root && message == w.WM_APP+1 {
 				return w.LRESULT(deactivations)
 			}
+			if (h == root || h == editor) && message == w.WM_APP+2 {
+				return w.LRESULT(submissions)
+			}
+			if fixture.ActionCombo != 0 && message == w.WM_COMMAND && w.HWND(data) == fixture.ActionCombo && uint32(param)>>16 == w.CBN_SELCHANGE {
+				comboChanged = true
+			}
 			if actionButton != 0 && message == w.WM_COMMAND && w.HWND(data) == actionButton && uint32(param)>>16 == w.BN_CLICKED {
+				if fixture.ActionCombo != 0 {
+					var text [32]uint16
+					w.GetWindowTextW(fixture.ActionEdit, &text[0], int32(len(text)))
+					idx, _ := w.SendMessageW(fixture.ActionCombo, w.CB_GETCURSEL, 0, 0)
+					checked, _ := w.SendMessageW(fixture.ActionBox, w.BM_GETCHECK, 0, 0)
+					if syscall.UTF16ToString(text[:]) != "fixture" || idx != 1 || checked != 1 || !comboChanged {
+						w.SetWindowTextW(fixture.ActionEdit, w.StrToPwstr("rejected"))
+						return 0
+					}
+				}
+				submissions++
 				w.SetWindowTextW(fixture.ActionEdit, w.StrToPwstr("submitted"))
 				return 0
 			}
@@ -259,7 +291,11 @@ func startWindowsFixture(t *testing.T) (Backend, windowsFixture) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.Close)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	timeout := 30 * time.Second
+	if os.Getenv("COMPUTER_MCP_AGENT_FORM") == "1" {
+		timeout = 4 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	app := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWindowsFixtureProcess$")
 	app.Env = append(os.Environ(), "COMPUTER_MCP_WINDOWS_FIXTURE=1")
@@ -537,6 +573,40 @@ func startWindowsObservationFixture(t *testing.T) (windowsFixture, func(string, 
 }
 
 func TestNativeWindowsFormWorkflow(t *testing.T) {
+	t.Run("individual", func(t *testing.T) { runWindowsForm(t, false) })
+	t.Run("batch", func(t *testing.T) { runWindowsForm(t, true) })
+}
+
+func TestNativeWindowsAgentForm(t *testing.T) {
+	if os.Getenv("COMPUTER_MCP_AGENT_FORM") != "1" {
+		t.Skip("manual agent benchmark")
+	}
+	t.Setenv("COMPUTER_MCP_FORM", "1")
+	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
+	_, f := startWindowsFixture(t)
+	checkFocus := watchFixtureFocus(t, f)
+	t.Logf("ready: background fixture window_id=%s", f.InactiveID)
+	start := time.Now()
+	for time.Since(start) < 3*time.Minute {
+		time.Sleep(100 * time.Millisecond)
+		checkFocus()
+		switch fixtureText(t, f.ActionEdit) {
+		case "rejected":
+			t.Fatal("incorrect submission")
+		case "submitted":
+			root, err := hwnd(f.Window.ID)
+			if err != nil || fixtureMessage(t, root, w.WM_APP+2, 0, 0) != 1 {
+				t.Fatal("expected one verified submission")
+			}
+			t.Logf("elapsed since ready=%v", time.Since(start))
+			return
+		}
+	}
+	t.Fatal("form timed out")
+}
+
+func runWindowsForm(t *testing.T, batched bool) {
+	t.Setenv("COMPUTER_MCP_FORM", "1")
 	t.Setenv("COMPUTER_MCP_ACTION_TARGET", "1")
 	f, call := startWindowsObservationFixture(t)
 	checkFocus := watchFixtureFocus(t, f)
@@ -557,11 +627,11 @@ func TestNativeWindowsFormWorkflow(t *testing.T) {
 		checkFocus()
 	}
 	run("computer_observe", map[string]any{"window_id": f.InactiveID}, &snap)
-	for _, op := range []string{"set_value", "check", "invoke"} {
-		t.Logf("action=%s", op)
+	var steps []map[string]any
+	for _, op := range []string{"set_value", "select", "check", "invoke"} {
 		var id string
 		for _, e := range snap.Elements {
-			if slices.Contains(e.AvailableActions, op) && (op != "invoke" || e.Name == "Fixture submit") {
+			if slices.Contains(e.AvailableActions, op) && (op != "invoke" || e.Name == "Fixture submit") && (op != "select" || e.ControlType == "combo_box") {
 				id = e.ID
 				break
 			}
@@ -569,10 +639,19 @@ func TestNativeWindowsFormWorkflow(t *testing.T) {
 		if id == "" {
 			t.Fatalf("missing %s", op)
 		}
-		args := map[string]any{"snapshot_id": snap.SnapshotID, "element_id": id, "action": op, "observe_after": map[string]any{}}
+		args := map[string]any{"element_id": id}
 		if op == "set_value" {
 			args["value"] = "fixture"
 		}
+		if op == "select" {
+			args["value"] = "China"
+		}
+		if batched {
+			args["op"] = op
+			steps = append(steps, args)
+			continue
+		}
+		args["snapshot_id"], args["action"], args["observe_after"] = snap.SnapshotID, op, map[string]any{}
 		var receipt struct {
 			Delivery    string
 			Observation windowsObservation
@@ -587,7 +666,26 @@ func TestNativeWindowsFormWorkflow(t *testing.T) {
 		}
 		snap = receipt.Observation
 	}
-	if fixtureMessage(t, f.ActionBox, w.BM_GETCHECK, 0, 0) != 1 || fixtureText(t, f.ActionEdit) != "submitted" {
+	if batched {
+		var result struct {
+			Steps       []struct{ Delivery string }
+			Observation windowsObservation
+		}
+		run("computer_batch", map[string]any{"snapshot_id": snap.SnapshotID, "steps": steps, "observe_after": map[string]any{}}, &result)
+		if len(result.Steps) != 4 || result.Observation.Window.ID != f.InactiveID {
+			t.Fatal("incomplete form batch")
+		}
+		for i, r := range result.Steps {
+			want := "delivered_verified"
+			if i == 3 {
+				want = "delivered_unverified"
+			}
+			if r.Delivery != want {
+				t.Fatalf("step %d: %s", i, r.Delivery)
+			}
+		}
+	}
+	if fixtureMessage(t, f.ActionBox, w.BM_GETCHECK, 0, 0) != 1 || fixtureText(t, f.ActionEdit) != "submitted" || fixtureMessage(t, f.Editor, w.WM_APP+2, 0, 0) != 1 {
 		t.Fatal("form did not complete")
 	}
 	t.Logf("form calls=%d images=0 response_bytes=%d elapsed=%v", calls, size, time.Since(start))

@@ -51,6 +51,8 @@ Windows 后续观察通过前台 GUI 线程的菜单状态识别原生菜单，�
 
 ## 验证
 
+Windows 表单基准对比四次单步操作与一次批处理。测试真实 Agent 时，在空闲桌面的独立测试进程中设置 `COMPUTER_MCP_NATIVE_TEST=1` 和 `COMPUTER_MCP_AGENT_FORM=1`，运行 `go test -count=1 -v ./internal/desktop -run ^TestNativeWindowsAgentForm$`。从不改变前台焦点的独立会话将输出的窗口 ID 交给 Agent，任务为“用 Computer MCP 在该后台窗口输入 fixture、选择 China、勾选复选框并提交一次”。测试窗口在提交时核对字段和选项变更通知，丢失焦点或超出三分钟即失败。每次对比重新启动测试。
+
 `TestNativeWindowsFormWorkflow` 通过 stdio 操作被遮挡的表单，记录启动后的 MCP 调用次数、响应字节数、图片数和耗时。前台测试窗口记录每一次失活，包括短暂切换。对比 Agent 时固定模型、推理强度、客户端、分辨率和任务，单独记录模型轮次、输入输出 Token 和完成情况。
 
 macOS 的 `TestNativeBackgroundActions` 和 Windows 的 `TestNativeWindowsBackgroundActions` 在另一个测试窗口位于前台时执行四种动作。请保持鼠标静止。测试检查目标状态、前台焦点、鼠标位置，并验证后端拒绝归属其他窗口的引用。macOS 服务端测试还通过 stdio 验证后台文本替换和后续快照。

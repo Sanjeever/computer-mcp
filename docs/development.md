@@ -51,6 +51,8 @@ Windows follow-up checks the foreground GUI thread's menu state for native menus
 
 ## Verification
 
+The Windows form benchmark compares four individual actions with one batch. For a live agent run, set `COMPUTER_MCP_NATIVE_TEST=1` and `COMPUTER_MCP_AGENT_FORM=1` in a separate test process on an idle desktop. Run `go test -count=1 -v ./internal/desktop -run ^TestNativeWindowsAgentForm$`. From a separate session that leaves the foreground untouched, give the agent the printed window ID and the task “Use Computer MCP to enter fixture, select China, check the box and submit once in that background window.” The fixture verifies the fields and selection notification at submit time and fails on focus loss or a three-minute timeout. Use fresh runs for each comparison.
+
 `TestNativeWindowsFormWorkflow` drives a covered form over stdio and logs MCP calls, response bytes, images and elapsed time after startup. The foreground fixture counts every deactivation, including temporary ones. For agent comparisons use the same model, effort, client, resolution and task across runs. Record model turns, input/output tokens and completion separately from these transport measurements.
 
 [CI](../.github/workflows/ci.yml) packs the launcher once on Linux to preserve the executable mode of its entry point. Both native jobs install and test that tarball, then upload their respective platform packages. Use the CI macOS deployment environment when running Go tests or vet directly. [`build:native`](../scripts/native.ts) sets the deployment target for native builds.
