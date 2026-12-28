@@ -970,6 +970,10 @@ func (b *winBackend) CaptureWindow(ctx context.Context, target Window, region Re
 	if wid <= 0 || height <= 0 || int64(wid)*int64(height) > 40_000_000 {
 		return Capture{}, Fail("invalid_argument", "window exceeds 40 million source pixels")
 	}
+	crop := image.Rect(int(region.X-bounds.X), int(region.Y-bounds.Y), int(region.X-bounds.X+region.Width), int(region.Y-bounds.Y+region.Height))
+	if crop.Empty() || !crop.In(image.Rect(0, 0, wid, height)) {
+		return Capture{}, Fail("invalid_argument", "capture region is outside window")
+	}
 	dc := w.CreateCompatibleDC(0)
 	if dc == 0 {
 		return Capture{}, Fail("native_error", "CreateCompatibleDC failed")
@@ -991,20 +995,33 @@ func (b *winBackend) CaptureWindow(ctx context.Context, target Window, region Re
 	if err := ctx.Err(); err != nil {
 		return Capture{}, err
 	}
-	crop := image.Rect(int(region.X-bounds.X), int(region.Y-bounds.Y), int(region.X-bounds.X+region.Width), int(region.Y-bounds.Y+region.Height))
-	if crop.Empty() || !crop.In(image.Rect(0, 0, wid, height)) {
-		return Capture{}, Fail("invalid_argument", "capture region is outside window")
+	if w.GdiFlush() == 0 {
+		return Capture{}, Fail("native_error", "GdiFlush")
 	}
 	pixels := unsafe.Slice((*byte)(bits), wid*height*4)
-	source := image.NewRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
-	for y := 0; y < crop.Dy(); y++ {
-		for x := 0; x < crop.Dx(); x++ {
-			i, j := ((y+crop.Min.Y)*wid+x+crop.Min.X)*4, y*source.Stride+x*4
-			source.Pix[j], source.Pix[j+1], source.Pix[j+2], source.Pix[j+3] = pixels[i+2], pixels[i+1], pixels[i], 255
+	ReportStage(ctx, "capture_encode")
+	return encodeWindowPixels(pixels, wid, crop, width)
+}
+func encodeWindowPixels(pixels []byte, wid int, crop image.Rectangle, width int) (Capture, error) {
+	return encodeCapture(windowPixels(pixels, wid, crop, width), width)
+}
+
+// The view borrows the DIB until the caller releases the bitmap. The scaler
+// interpolates each channel independently, so swap B/R only on output pixels.
+func windowPixels(pixels []byte, wid int, crop image.Rectangle, width int) *image.RGBA {
+	start := (crop.Min.Y*wid + crop.Min.X) * 4
+	src := &image.RGBA{Pix: pixels[start:], Stride: wid * 4, Rect: image.Rect(0, 0, crop.Dx(), crop.Dy())}
+	if crop.Dx() > width || crop.Dy() > 2560 {
+		src = scaleCapture(src, width, 2560)
+	}
+	for y := range src.Rect.Dy() {
+		row := src.Pix[y*src.Stride : y*src.Stride+src.Rect.Dx()*4]
+		for len(row) >= 4 {
+			row[0], row[2], row[3] = row[2], row[0], 255
+			row = row[4:]
 		}
 	}
-	ReportStage(ctx, "capture_encode")
-	return encodeCapture(source, width)
+	return src
 }
 func send(events []w.INPUT) error {
 	if len(events) == 0 {
