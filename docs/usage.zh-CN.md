@@ -89,6 +89,10 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+Windows 可重复调用 `computer_observe({"window_id":"…","visual_diff":true})`，或用 `desktop:true` 比较桌面。该模式只比较图片，不与 OCR、放大或控件筛选组合。首次返回 `baseline` 全图。之后比较 JPEG 编码前的采样 RGB 像素。`changed` 返回变化范围及周围 12 像素，`unchanged` 不附图。输入时直接使用返回裁剪图的坐标。无新图时，实时图片操作仍沿用最近实际返回的图片。
+
+`visual_diff` 对象包含上一次视觉快照 ID、完整区域和尺寸、变化像素数和比例（0 到 1）。`change_bounds` 和 `image_bounds` 表示变化和 JPEG 在完整采样图中的位置，外层 `region` 将返回图片映射到桌面。会话在内存中保留最多四份基准，总计不超过 32 MiB。来源、几何位置、采样尺寸改变或基准被淘汰时重新返回全图。普通截图不会推进比较基准。
+
 非活动窗口支持后台消息时，`auto` 可用它操作唯一匹配的窗口图像模板和 OCR 文字。DXGI 匹配描述的是可见屏幕，要求使用物理输入。
 
 对于没有无障碍名称的 Windows 图标，可用 `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}` 保存有辨识度的原始分辨率图像。区域使用整数桌面像素。进程在内存中保留最近八个命名模板，每个最大 256×256。同名保存会替换旧模板。查找时应保持相同缩放比例和主题。

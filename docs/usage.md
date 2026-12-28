@@ -83,6 +83,10 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+On Windows, repeat `computer_observe({"window_id":"…","visual_diff":true})` or use `desktop:true` for the screen. This image-only mode excludes OCR, magnification and control filters. The first result is a `baseline`. Later results compare sampled RGB pixels before JPEG compression. `changed` returns the bounding crop with 12 pixels of surrounding context. `unchanged` returns no image. Use the returned crop's own coordinates for input. When no image arrives, a live image action still uses the last image actually sent.
+
+The `visual_diff` object includes the previous visual snapshot ID, full region and dimensions, changed pixel count and fraction (0–1). `change_bounds` and `image_bounds` locate the change and the JPEG in the full sampled image. The outer `region` maps the returned JPEG to the desktop. The session retains up to four baselines totaling at most 32 MiB in memory. A different source, geometry or sampled size, or eviction, starts a new baseline. A normal screenshot does not advance the comparison.
+
 When an inactive window supports background messages, `auto` can use them for unique window-template and OCR matches. DXGI matches describe the visible screen and require physical input.
 
 For a Windows icon without an accessible name, save a distinctive native-resolution crop with `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}`. Use whole desktop pixels. The process retains eight named templates up to 256×256 each in memory. Reusing a name replaces the crop. Use the same scale and theme when searching.

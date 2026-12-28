@@ -22,6 +22,8 @@ import (
 const snapshotLifetime = 60 * time.Second
 
 type Snapshot struct {
+	// Raw image comparison and patch geometry for opt-in visual observations.
+	VisualDiff *visualDiff `json:"visual_diff,omitempty"`
 	// Explicit native capture engine used for this image.
 	CaptureEngine       string                   `json:"capture_engine,omitempty"`
 	Popups              []popupSummary           `json:"popups,omitempty"`
@@ -81,6 +83,7 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	visuals        frameHistory
 	templates      []visualTemplate
 	desktopImage   *Snapshot
 	images         imageHistory
@@ -341,6 +344,8 @@ type WindowArgs struct {
 	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
+	// Return a baseline, a changed crop or an unchanged receipt.
+	VisualDiff bool `json:"visual_diff,omitempty"`
 	// Opt-in native capture engine.
 	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Magnification for small screenshot regions.
@@ -560,6 +565,13 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		}
 	}
 	hasSemanticFilters := a.RootID != "" || a.Text != "" || a.Role != "" || a.AutomationID != "" || a.Compact || a.VisibleOnly || a.InteractiveOnly || a.MaxDepth != 0 || a.SinceSnapshotID != ""
+	if a.VisualDiff {
+		if hasSemanticFilters || a.OCR || a.Scale > 1 || a.MaxElements != 0 {
+			return invalid("visual_diff requires image-only observation without OCR, scaling or control filters")
+		}
+		a.Screenshot = true
+		a.ScreenshotOnly = !a.Desktop
+	}
 	if a.ScreenshotOnly {
 		if a.Desktop || hasSemanticFilters {
 			return invalid("screenshot_only requires window mode without semantic filters or diffs")
@@ -677,6 +689,10 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if !intersects {
 			return invalid("region is outside active displays")
 		}
+		if a.VisualDiff {
+			a.CaptureMode = "screen"
+			return s.visualObservation(ctx, a, nil, region, status.Displays)
+		}
 		desktop.ReportStage(ctx, "capture")
 		var capture desktop.Capture
 		if a.CaptureEngine != "" {
@@ -749,6 +765,15 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if !rectWithin(region, w.Bounds) {
 			return invalid(fmt.Sprintf("region %+v is outside window bounds %+v; use desktop coordinates", region, w.Bounds))
 		}
+	}
+	if a.VisualDiff {
+		if w.Menu {
+			return invalid("use a desktop region for menu visual diffs")
+		}
+		if a.CaptureMode == "" {
+			a.CaptureMode = "window"
+		}
+		return s.visualObservation(ctx, a, &w, region, nil)
 	}
 	options := desktop.ObserveOptions{Limit: a.MaxElements, RootID: a.RootID, Region: a.Region, Text: a.Text, Role: a.Role, AutomationID: a.AutomationID, Compact: a.Compact, MaxDepth: a.MaxDepth}
 	options.VisibleOnly, options.InteractiveOnly = a.VisibleOnly, a.InteractiveOnly

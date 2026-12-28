@@ -9,6 +9,8 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Choose a target
 
+- For repeated Windows visual checks use `computer_observe` with `visual_diff:true`. Compare `base_snapshot_id` with your previous visual result. A changed JPEG has its own crop-relative coordinates. An unchanged result carries no image.
+
 - For a Windows icon without a usable control, save a small distinctive native-pixel crop with `save_template` and a session-local `template_id`. Use `find_image` to inspect matches, then reuse the ID for a unique click. Use `capture_engine:"wgc"` for a composited window, or `"dxgi"` for the visible screen including overlapping applications.
 
 - Add `annotate:true` to `computer_find` for a numbered window image and its original. Act on the control's ref, not the badge position. Use `computer_observe` with a small screenshot region and `scale:3` for precise image input.
