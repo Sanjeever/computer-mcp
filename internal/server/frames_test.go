@@ -39,6 +39,37 @@ func (f *frameDesktop) OpenDisplay(_ context.Context, r desktop.Rect, width int)
 	return f.stream, nil
 }
 
+func (f *frameDesktop) OpenWindowCapture(_ context.Context, w desktop.Window, r desktop.Rect, width int) (desktop.FrameStream, error) {
+	f.opens++
+	if r == w.Bounds {
+		r.X += 8
+		r.Width -= 16
+		r.Height -= 8
+	}
+	f.stream.rect = r
+	return f.stream, nil
+}
+
+func TestWindowEnginePreservesFrameOrigin(t *testing.T) {
+	s, f := setup()
+	b := &frameDesktop{fakeDesktop: f, stream: &fixtureStream{}}
+	s.backend = b
+	r := observe(t.Context(), s, ObserveArgs{CaptureEngine: "wgc", ScreenshotOnly: true})
+	if r.err != nil || b.stream.closes != 1 || s.snapshot.CaptureMode != "window" || s.snapshot.CaptureEngine != "wgc" {
+		t.Fatal(r.err)
+	}
+	pt, err := s.images.point(f.windows[0], desktop.Point{}, false)
+	if err != nil || pt.X != -92 || pt.Y != 100 {
+		t.Fatalf("wrong window origin: %+v %v", pt, err)
+	}
+	requireCode(t, observe(t.Context(), s, ObserveArgs{Desktop: true, CaptureEngine: "wgc"}), "invalid_argument")
+	b.stream = &fixtureStream{}
+	r = act(t.Context(), s, ActArgs{Step: Step{Action: "find_color", Color: "#010000", CaptureEngine: "wgc"}})
+	if r.err != nil || b.stream.closes != 1 || r.value.(batchResult).Steps[0].Pixels.Point.X != -92 {
+		t.Fatal(r.err)
+	}
+}
+
 func TestDisplayEngineScope(t *testing.T) {
 	s, f := setup()
 	f.displays = []desktop.Display{{ID: "d", Bounds: f.windows[0].Bounds}}

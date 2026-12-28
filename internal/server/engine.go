@@ -580,8 +580,18 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	if a.CaptureMode != "" && a.CaptureMode != "window" && a.CaptureMode != "screen" {
 		return invalid("capture_mode: window or screen")
 	}
-	if a.CaptureEngine != "" && (a.CaptureEngine != "dxgi" || !a.Desktop && (a.CaptureMode != "screen" || !a.Screenshot)) {
-		return invalid("dxgi requires desktop=true or a screen screenshot")
+	switch a.CaptureEngine {
+	case "":
+	case "dxgi":
+		if !a.Desktop && (a.CaptureMode != "screen" || !a.Screenshot) {
+			return invalid("dxgi requires desktop=true or a screen screenshot")
+		}
+	case "wgc":
+		if a.Desktop || a.CaptureMode == "screen" || !a.Screenshot {
+			return invalid("wgc requires a window screenshot")
+		}
+	default:
+		return invalid("unknown capture_engine")
 	}
 	if a.Desktop && a.CaptureMode == "window" {
 		return invalid("desktop mode requires screen capture")

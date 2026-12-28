@@ -1,5 +1,5 @@
 {
-  "capture_engine": "Windows dxgi uses the visible desktop on one unrotated display. For observe, pass desktop=true or capture_mode=screen with a screenshot. Also allowed on screenshot steps and changed/stable waits. Omit for the default capture path.",
+  "capture_engine": "Windows wgc captures one application window. dxgi samples the visible screen on one unrotated display. Use desktop=true or capture_mode=screen for DXGI observations. Also available for screenshot steps, visual waits and color queries. Omit for the default capture path.",
   "act_region": "Optional desktop-coordinate crop inside the window for screenshots, visual waits or find_color. Use whole pixels for colors.",
   "color": "Windows find_color or wait until color. Use #RRGGBB to match native window pixels.",
   "tolerance": "Maximum absolute difference per RGB channel, 0..255. Default 0 for exact matching.",

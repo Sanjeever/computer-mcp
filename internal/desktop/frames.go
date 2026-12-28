@@ -19,6 +19,10 @@ type DisplayCapture interface {
 	OpenDisplay(context.Context, Rect, int) (FrameStream, error)
 }
 
+type WindowCapture interface {
+	OpenWindowCapture(context.Context, Window, Rect, int) (FrameStream, error)
+}
+
 func EncodeFrame(img image.Image) (Capture, error) {
 	var output bytes.Buffer
 	if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: 80}); err != nil {

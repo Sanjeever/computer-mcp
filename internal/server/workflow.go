@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"image"
 	"time"
@@ -102,13 +101,7 @@ func (a Step) waitFor(ctx context.Context, s *state, result *batchStepResult) (e
 	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Millisecond)
 	defer cancel()
 	var frame visualWatch
-	defer func() {
-		if frame.stream != nil {
-			if closeErr := frame.stream.Close(); closeErr != nil {
-				err = errors.Join(err, closeErr)
-			}
-		}
-	}()
+	defer frame.close(&err)
 	for {
 		desktop.ReportStage(ctx, "wait_"+a.Until)
 		matched, err := a.poll(waitCtx, s, result, &frame)
@@ -151,7 +144,7 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 	result.WindowID = w.ID
 	switch a.Until {
 	case "color":
-		err := a.inspectColor(ctx, s, w, result)
+		err := a.inspectColor(ctx, s, w, result, frame)
 		return err == nil && result.Pixels.Count > 0, err
 	case "window":
 		return true, nil
@@ -178,14 +171,8 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 			}
 		}
 		if a.CaptureEngine != "" {
-			if frame.stream == nil {
-				frame.stream, err = openFrames(ctx, s.backend, a.CaptureEngine, &w, region, 640)
-				if err != nil {
-					return false, err
-				}
-				frame.windowBounds = w.Bounds
-			} else if frame.windowBounds != w.Bounds {
-				return false, desktop.Fail("stale_target", "window moved during capture")
+			if err := frame.open(ctx, s.backend, a.CaptureEngine, w, region, 640); err != nil {
+				return false, err
 			}
 		}
 		return frame.poll(ctx, s.backend, w, region, a.Until)

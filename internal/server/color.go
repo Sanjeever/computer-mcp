@@ -60,15 +60,11 @@ func (a Step) colorRange() (rgbRange, error) {
 	return bounds, nil
 }
 
-func (a Step) inspectColor(ctx context.Context, s *state, w desktop.Window, result *batchStepResult) error {
-	sampler, ok := s.backend.(desktop.WindowSampler)
-	if !ok {
-		return desktop.Fail("unsupported_operation", "native Windows pixel sampling")
-	}
+func (a Step) inspectColor(ctx context.Context, s *state, w desktop.Window, result *batchStepResult, watch *visualWatch) error {
 	region := w.Bounds
 	var colors rgbRange
 	if a.Action == "pixel" {
-		p, err := a.windowPoint(s, w, *a.Point, false)
+		p, err := a.windowPoint(s, w, *a.Point, a.CaptureEngine == "dxgi")
 		if err != nil {
 			return err
 		}
@@ -88,9 +84,9 @@ func (a Step) inspectColor(ctx context.Context, s *state, w desktop.Window, resu
 		return desktop.Fail("invalid_argument", "use whole pixels inside the window")
 	}
 	var match pixelResult
-	err := sampler.InspectWindow(ctx, w, region, 0, func(img *image.RGBA) {
+	err := a.inspectPixels(ctx, s.backend, w, region, watch, func(img *image.RGBA, bounds desktop.Rect) {
 		desktop.ReportStage(ctx, "pixel_scan")
-		match = colors.scan(ctx, img, region)
+		match = colors.scan(ctx, img, bounds)
 	})
 	if err != nil {
 		return err

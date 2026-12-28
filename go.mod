@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/deploymenttheory/go-bindings-win32 v0.5.0
+	github.com/deploymenttheory/go-bindings-winrt v0.6.1
 	github.com/gofrs/flock v0.13.2
 	github.com/google/jsonschema-go v0.4.3
 	github.com/kbinani/screenshot v0.0.0-20250624051815-089614a94018

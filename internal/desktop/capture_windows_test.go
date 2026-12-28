@@ -83,6 +83,47 @@ func TestNativeWindowsCapture(t *testing.T) {
 	}
 }
 
+func TestNativeWindowsGPUCapture(t *testing.T) {
+	b, fixture := startWindowsFixture(t)
+	requireFixtureActive(t, fixture)
+	var rect w.RECT
+	if ok, code := w.GetWindowRect(fixture.Editor, &rect); ok == 0 {
+		t.Fatal(code)
+	}
+	region := winRect(rect)
+	region.Height = 250
+	for _, engine := range []string{"wgc", "dxgi"} {
+		for _, text := range []string{"", "Computer MCP capture 0123456789"} {
+			value := w.StrToPwstr(text)
+			fixtureMessage(t, fixture.Editor, w.WM_SETTEXT, 0, w.LPARAM(uintptr(unsafe.Pointer(value))))
+			runtime.KeepAlive(value)
+			if w.RedrawWindow(fixture.Editor, nil, 0, w.RDW_INVALIDATE|w.RDW_UPDATENOW) == 0 {
+				t.Fatal("fixture redraw")
+			}
+			requireFixtureActive(t, fixture)
+			var stream FrameStream
+			var err error
+			if engine == "dxgi" {
+				stream, err = b.(DisplayCapture).OpenDisplay(t.Context(), region, 0)
+			} else {
+				stream, err = b.(WindowCapture).OpenWindowCapture(t.Context(), fixture.Window, region, 0)
+			}
+			if err != nil {
+				t.Fatal(engine, err)
+			}
+			img, readErr := stream.Next(t.Context())
+			closeErr := stream.Close()
+			if readErr != nil || closeErr != nil {
+				t.Fatal(engine, readErr, closeErr)
+			}
+			if img.Rect.Dx() != int(region.Width) || img.Rect.Dy() != int(region.Height) {
+				t.Fatal(engine, img.Rect)
+			}
+			checkWindowsPixels(t, img, region, img.Rect.Dx(), text != "")
+		}
+	}
+}
+
 func checkWindowsCapture(t *testing.T, capture Capture, region Rect, width int, hasText bool) {
 	t.Helper()
 	img, err := jpeg.Decode(bytes.NewReader(capture.Data))

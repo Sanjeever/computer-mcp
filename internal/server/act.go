@@ -78,8 +78,11 @@ func (a Step) validate() error {
 		return err
 	}
 	has := a.Target != (Target{})
-	if a.CaptureEngine != "" && (a.CaptureEngine != "dxgi" || a.Action != "screenshot" && a.Until != "changed" && a.Until != "stable") {
-		return bad("capture_engine requires a screenshot or changed/stable wait")
+	if a.CaptureEngine != "" {
+		visual := a.Action == "screenshot" || a.Action == "pixel" || a.Action == "find_color" || a.Until == "color" || a.Until == "changed" || a.Until == "stable"
+		if !visual || (a.CaptureEngine != "dxgi" && a.CaptureEngine != "wgc") {
+			return bad("use dxgi or wgc on a visual step")
+		}
 	}
 	if a.OCRText != "" {
 		if has || a.Point != nil || a.Mode == "semantic" || len(a.OCRText) > 1024 || !slices.Contains([]string{"click", "move", "scroll"}, a.Action) {
@@ -302,7 +305,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 	}
 	receipt.WindowID = w.ID
 	if a.Action == "pixel" || a.Action == "find_color" {
-		return a.inspectColor(ctx, s, w, receipt)
+		return a.inspectColor(ctx, s, w, receipt, nil)
 	}
 	if a.OCRText != "" {
 		point, err := locateOCR(ctx, s, w, a.OCRText)
