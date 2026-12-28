@@ -78,6 +78,7 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	searches       searchHistory
 	backend        desktop.Backend
 	snapshot       *Snapshot
 	previous       *Snapshot

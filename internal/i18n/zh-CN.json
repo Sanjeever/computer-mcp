@@ -1,4 +1,7 @@
 {
+  "computer_find": "在活动窗口或用 window_id、by_app、by_title 指定的唯一窗口内查找控件。target 可组合 name 精确名称、text 子串、role 和 automation_id。新搜索会替换该窗口的编号。单独使用 target.ref 刷新匹配项。",
+  "stale_target": "控件引用已失效，请重新调用 computer_find。",
+  "target": "使用单独的 ref 编号，或组合 name、role、text 和 Windows automation_id。",
   "invalid_session": "--windows-session 支持 inherit、standard 或 elevated。",
   "session_mismatch": "无法确认所需的 Windows 会话权限。请检查宿主及进程令牌。",
   "automation_id": "Windows UIA AutomationId，区分大小写精确筛选。操作使用 element_id。筛选无结果不能说明窗口没有控件。",

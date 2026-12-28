@@ -23,6 +23,7 @@ type toolFailure struct {
 func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "computer-mcp", Version: version}, &mcp.ServerOptions{Instructions: c.Text("instructions")})
 	register(s, e, c, "computer_status", true, status)
+	register(s, e, c, "computer_find", true, find)
 	register(s, e, c, "computer_window", false, window)
 	register(s, e, c, "computer_observe", true, observe)
 	register(s, e, c, "computer_read", true, readText)
@@ -44,6 +45,9 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		panic(err)
 	}
 	schema.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	if target := schema.Properties["target"]; target != nil {
+		target.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	}
 	for k, p := range schema.Properties {
 		if d, ok := c[k]; ok {
 			p.Description = d

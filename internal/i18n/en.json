@@ -1,4 +1,7 @@
 {
+  "computer_find": "Find live controls in the active window or one window selected by window_id, by_app or by_title. Combine target.name (exact), text (substring), role and automation_id. Each new search replaces that window's numbers. Use target.ref alone to refresh one match.",
+  "stale_target": "This control reference is no longer available. Run computer_find again.",
+  "target": "Use a numbered ref alone or combine name, role, text and Windows automation_id.",
   "invalid_session": "--windows-session accepts inherit, standard or elevated.",
   "session_mismatch": "The requested Windows session privileges could not be verified. Check the host and process token.",
   "automation_id": "Windows UIA AutomationId, exact case-sensitive filter. Use element_id to act. A filtered miss does not mean the window lacks controls.",

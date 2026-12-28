@@ -62,6 +62,10 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+Use `computer_find({"by_app":"Notepad","target":{"name":"Save","role":"button"}})` to search a unique window or omit the window selector for the active one. Combine exact name, role, Windows automation ID and a case-sensitive text substring. The traversal budget (`max_elements`, default 200, maximum 1000) applies before exact name matching. Check `truncated` on incomplete searches.
+
+Pass `{"target":{"ref":1}}` with a returned number to look up the control again, even after input or observing other windows. Each new numbered search replaces that window's numbers. The session retains eight windows. Windows checks runtime identity. macOS can rebind a unique named role after AX IDs change. A search replaces the legacy actionable snapshot.
+
 | Tool                  | Purpose                                                   |
 | --------------------- | --------------------------------------------------------- |
 | `computer_status`     | Platform, permission/capability checks, display bounds    |
