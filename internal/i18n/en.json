@@ -1,6 +1,7 @@
 {
   "visual_diff": "Windows image-only comparison. First call returns a baseline. Later calls return a padded change crop or no image when unchanged. Use coordinates in the returned crop. Omit OCR, scale and control filters.",
-  "template_id": "Windows save_template stores a named crop up to 256x256 in memory. Use its ID for find_image, wait until image, click, move or scroll. Match at the original scale. Only a unique match allows input.",
+  "template_id": "Windows save_template stores a named crop up to 256x256 in memory. Use its ID for find_image, wait until image, click, move or scroll. Only a unique match allows input.",
+  "template_scales": "Search up to eight target/source size ratios from 0.5 to 3. Default [1]. Include 1 to search at original size. Checks all distinct sizes for ambiguity.",
   "capture_engine": "Windows auto chooses wgc for known composited window classes, print_window for other windows, or gdi for visible screen observations. Explicit dxgi samples one unrotated display. Use wgc, print_window or auto for annotated searches and OCR targets. No retry with another source.",
   "act_region": "Optional desktop-coordinate crop inside the window for screenshots, visual waits or find_color. Use whole pixels for colors.",
   "color": "Windows find_color or wait until color. Use #RRGGBB to match native window pixels.",

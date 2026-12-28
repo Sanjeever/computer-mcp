@@ -91,7 +91,9 @@ The `visual_diff` object includes the previous visual snapshot ID, full region a
 
 When an inactive window supports background messages, `auto` can use them for unique window-template and OCR matches. DXGI matches describe the visible screen and require physical input.
 
-For a Windows icon without an accessible name, save a distinctive native-resolution crop with `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}`. Use whole desktop pixels. The process retains eight named templates up to 256×256 each in memory. Reusing a name replaces the crop. Use the same scale and theme when searching.
+For a Windows icon without an accessible name, save a distinctive native-resolution crop with `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}`. Use whole desktop pixels. The process retains eight named templates up to 256×256 each in memory. Reusing a name replaces the crop.
+
+For different display scaling, add `"template_scales":[1,1.25,1.5,2]` to a search, wait or pointer action. Each ratio is relative to the saved size. The default is `[1]`. Supply up to eight ratios from 0.5 to 3. Equal rounded sizes are searched once. The first match reports `scale`. Matches at distinct sizes also count toward ambiguity. Resampling does not compensate for theme changes or redrawn icons.
 
 Use `{"action":"find_image","template_id":"export","tolerance":3}` to locate the crop or `{"action":"wait","until":"image","template_id":"export"}` to wait for it. Each RGB channel of every pixel must match within tolerance (default zero). An optional `region` limits the search. The first desktop rectangle appears in `steps[].template.bounds` when found. A second match sets `multiple:true`. Click, move and scroll accept `template_id` and recheck for a unique match before using its center. DXGI searches sample the visible screen and cannot drive a background template click.
 

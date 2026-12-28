@@ -63,6 +63,40 @@ func TestTemplateBoundsAndEviction(t *testing.T) {
 	requireCode(t, act(t.Context(), s, a), "invalid_argument")
 }
 
+func TestTemplateMatchesAcrossScales(t *testing.T) {
+	s, f := setup()
+	frame := image.NewRGBA(image.Rect(0, 0, 1000, 500))
+	s.backend = &pixelDesktop{fakeDesktop: f, pixels: frame}
+	stamp := func(x, y int, levels []uint8) {
+		for j, g := range levels {
+			for i, r := range levels {
+				frame.SetRGBA(x+i, y+j, color.RGBA{R: r, G: g, B: 90, A: 255})
+			}
+		}
+	}
+	stamp(10, 10, []uint8{0, 200})
+	s.templates = []visualTemplate{newTemplate("icon", frame.SubImage(image.Rect(10, 10, 12, 12)).(*image.RGBA))}
+	stamp(510, 220, []uint8{0, 50, 150, 200})
+	step := Step{Action: "click", TemplateID: "icon", TemplateScales: []float64{1, 2}, Tolerance: 1}
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "ambiguous_target")
+	if f.inputs != 0 {
+		t.Fatal("two different matches dispatched")
+	}
+	step.TemplateScales = []float64{2, 2.01}
+	r := act(t.Context(), s, ActArgs{Step: step})
+	if r.err != nil || f.inputs != 1 || f.input.Point != (desktop.Point{X: 412, Y: 322}) {
+		t.Fatal(r.err, f.input)
+	}
+	match := r.value.(batchResult).Steps[0].Template
+	if match.Scale != 2 || match.Bounds.Width != 4 || match.Multiple {
+		t.Fatal(match)
+	}
+	for _, invalid := range [][]float64{{}, {0.25}, {3.1}, {1, 2, 3, 1, 2, 3, 1, 2, 3}} {
+		step.TemplateScales = invalid
+		requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "invalid_argument")
+	}
+}
+
 func TestVisualMatchPreservesBackgroundRoute(t *testing.T) {
 	s, f := setup()
 	w := &f.windows[0]

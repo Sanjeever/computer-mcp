@@ -54,6 +54,8 @@ type Step struct {
 	Color string `json:"color,omitempty"`
 	// Caller-assigned name of a native-resolution crop held in this session.
 	TemplateID string `json:"template_id,omitempty"`
+	// Explicit target-to-source scale ratios for image matching.
+	TemplateScales []float64 `json:"template_scales,omitempty"`
 	// Inclusive per-channel variation allowed in a color match.
 	Tolerance int `json:"tolerance,omitempty"`
 	// Per-condition time budget.
@@ -82,7 +84,7 @@ func (a Step) validate() error {
 	}
 	has := a.Target != (Target{})
 	template := a.TemplateID != ""
-	if template || a.Action == "save_template" || a.Action == "find_image" || a.Until == "image" {
+	if template || a.TemplateScales != nil || a.Action == "save_template" || a.Action == "find_image" || a.Until == "image" {
 		if err := a.validateTemplate(); err != nil {
 			return err
 		}

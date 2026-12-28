@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/binary"
 	"image"
-	"image/draw"
 	"math"
 	"slices"
 	"strings"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
+	"golang.org/x/image/draw"
 )
 
 type visualTemplate struct {
@@ -20,6 +20,8 @@ type visualTemplate struct {
 	pixels *image.RGBA
 	// A contrasting second pixel for rejecting common background colors.
 	anchor image.Point
+	// Scale relative to the original crop.
+	scale float64
 }
 
 type templateResult struct {
@@ -29,9 +31,21 @@ type templateResult struct {
 	Bounds *desktop.Rect `json:"bounds,omitempty"`
 	// Search stopped when a second match made the target ambiguous.
 	Multiple bool `json:"multiple,omitempty"`
+	// Requested scale of the first match.
+	Scale float64 `json:"scale,omitempty"`
 }
 
 func (a Step) validateTemplate() error {
+	if a.TemplateScales != nil {
+		if len(a.TemplateScales) == 0 || len(a.TemplateScales) > 8 || a.Action == "save_template" {
+			return desktop.Fail("invalid_argument", "template_scales requires 1..8 ratios on a search")
+		}
+		for _, scale := range a.TemplateScales {
+			if math.IsNaN(scale) || scale < 0.5 || scale > 3 {
+				return desktop.Fail("invalid_argument", "template_scales must be in 0.5..3")
+			}
+		}
+	}
 	if len(a.TemplateID) > 64 || strings.TrimSpace(a.TemplateID) == "" || a.Target != (Target{}) || a.OCRText != "" || a.Point != nil || a.Tolerance < 0 || a.Tolerance > 255 {
 		return desktop.Fail("invalid_argument", "use a template_id up to 64 bytes as the only target and tolerance 0..255")
 	}
@@ -73,6 +87,18 @@ func (a Step) inspectTemplate(ctx context.Context, s *state, w desktop.Window, r
 	}
 	var saved visualTemplate
 	out := templateResult{ID: a.TemplateID}
+	var variants []visualTemplate
+	if !saving {
+		if watch != nil {
+			variants = watch.variants
+		}
+		if variants == nil {
+			variants = s.templates[index].variants(a.TemplateScales)
+			if watch != nil {
+				watch.variants = variants
+			}
+		}
+	}
 	err := a.inspectPixels(ctx, s.backend, w, region, watch, func(img *image.RGBA, bounds desktop.Rect) {
 		if saving {
 			saved = newTemplate(a.TemplateID, img)
@@ -80,7 +106,23 @@ func (a Step) inspectTemplate(ctx context.Context, s *state, w desktop.Window, r
 			return
 		}
 		desktop.ReportStage(ctx, "template_search")
-		out = s.templates[index].search(ctx, img, bounds, a.Tolerance)
+		for _, variant := range variants {
+			if ctx.Err() != nil {
+				return
+			}
+			match := variant.search(ctx, img, bounds, a.Tolerance)
+			if match.Bounds == nil {
+				continue
+			}
+			if out.Bounds != nil {
+				out.Multiple = true
+				break
+			}
+			out = match
+			if out.Multiple {
+				break
+			}
+		}
 	})
 	if err != nil {
 		return err
@@ -104,7 +146,35 @@ func (a Step) inspectTemplate(ctx context.Context, s *state, w desktop.Window, r
 func newTemplate(id string, src *image.RGBA) visualTemplate {
 	dst := image.NewRGBA(image.Rectangle{Max: src.Rect.Size()})
 	draw.Draw(dst, dst.Rect, src, src.Rect.Min, draw.Src)
-	t := visualTemplate{id: id, pixels: dst}
+	return prepareTemplate(id, dst, 1)
+}
+
+func (t visualTemplate) variants(scales []float64) []visualTemplate {
+	if len(scales) == 0 {
+		return []visualTemplate{t}
+	}
+	variants := make([]visualTemplate, 0, len(scales))
+	src := t.pixels
+	for _, scale := range scales {
+		size := image.Pt(int(math.Round(float64(src.Rect.Dx())*scale)), int(math.Round(float64(src.Rect.Dy())*scale)))
+		if slices.ContainsFunc(variants, func(v visualTemplate) bool { return v.pixels.Rect.Size() == size }) {
+			continue
+		}
+		if size == src.Rect.Size() {
+			v := t
+			v.scale = scale
+			variants = append(variants, v)
+			continue
+		}
+		dst := image.NewRGBA(image.Rectangle{Max: size})
+		draw.ApproxBiLinear.Scale(dst, dst.Rect, src, src.Rect, draw.Src, nil)
+		variants = append(variants, prepareTemplate(t.id, dst, scale))
+	}
+	return variants
+}
+
+func prepareTemplate(id string, dst *image.RGBA, scale float64) visualTemplate {
+	t := visualTemplate{id: id, pixels: dst, scale: scale}
 	best := 0
 	for i := 0; i < len(dst.Pix); i += 4 {
 		diff := 0
@@ -178,6 +248,7 @@ func (t visualTemplate) search(ctx context.Context, img *image.RGBA, region desk
 				return result
 			}
 			result.Bounds = &desktop.Rect{X: region.X + float64(x), Y: region.Y + float64(y), Width: float64(size.X), Height: float64(size.Y)}
+			result.Scale = t.scale
 		}
 	}
 	return result

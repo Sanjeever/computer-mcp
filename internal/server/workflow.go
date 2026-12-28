@@ -204,6 +204,8 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 }
 
 type visualWatch struct {
+	// Scaled images are reused across polls of the same wait step.
+	variants []visualTemplate
 	// Request-scoped GPU capture, released at the end of the wait.
 	stream desktop.FrameStream
 	// Window geometry used to choose the crop for this stream.

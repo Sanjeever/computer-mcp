@@ -97,7 +97,9 @@ Windows 可重复调用 `computer_observe({"window_id":"…","visual_diff":true}
 
 非活动窗口支持后台消息时，`auto` 可用它操作唯一匹配的窗口图像模板和 OCR 文字。DXGI 匹配描述的是可见屏幕，要求使用物理输入。
 
-对于没有无障碍名称的 Windows 图标，可用 `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}` 保存有辨识度的原始分辨率图像。区域使用整数桌面像素。进程在内存中保留最近八个命名模板，每个最大 256×256。同名保存会替换旧模板。查找时应保持相同缩放比例和主题。
+对于没有无障碍名称的 Windows 图标，可用 `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}` 保存有辨识度的原始分辨率图像。区域使用整数桌面像素。进程在内存中保留最近八个命名模板，每个最大 256×256。同名保存会替换旧模板。
+
+显示缩放比例不同时，查找、等待或指针动作可加上 `"template_scales":[1,1.25,1.5,2]`。每项相对于保存时的尺寸，默认 `[1]`。最多八个比例，范围 0.5 到 3。取整后相同的尺寸只搜索一次。首个匹配报告 `scale`，不同尺寸的匹配也计入歧义判断。缩放无法补偿主题改变或图标重新绘制带来的差异。
 
 用 `{"action":"find_image","template_id":"export","tolerance":3}` 定位图标，或用 `{"action":"wait","until":"image","template_id":"export"}` 等待它出现。每个像素的 RGB 各通道都须在容差内，默认容差为零。可用 `region` 缩小范围。找到后，`steps[].template.bounds` 返回首个匹配的桌面矩形，发现第二个匹配时标记 `multiple:true`。click、move、scroll 支持 `template_id`，执行前重新查找并使用唯一匹配的中心点。DXGI 搜索的是可见屏幕，不能用于后台模板点击。
 
