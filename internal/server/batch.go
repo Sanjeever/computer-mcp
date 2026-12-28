@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Coordinate arguments for this screenshot checkpoint.
+	ImageInput *imageInput `json:"image_input,omitempty"`
 	// Confirmed return to the position sampled before physical shared input.
 	PointerRestored bool `json:"pointer_restored,omitempty"`
 	// Native source selected before a visual operation.

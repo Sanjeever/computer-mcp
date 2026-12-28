@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"runtime"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
@@ -12,6 +13,10 @@ import (
 )
 
 type toolFailure struct {
+	// Native hit, bounds and coordinate information when available.
+	PointContext *desktop.PointContext `json:"point_context,omitempty"`
+	// First rejected drag vertex.
+	PathIndex       *int          `json:"path_index,omitempty"`
 	Code            string        `json:"code"`
 	Message         string        `json:"message"`
 	Detail          string        `json:"detail,omitempty"`
@@ -127,6 +132,17 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 				message = c.Text("target_obscured_windows")
 			}
 			v := toolFailure{Code: code, Message: message, Detail: detail, Timing: r.timing}
+			var native *desktop.Error
+			if errors.As(r.err, &native) {
+				v.PointContext, v.PathIndex = native.PointContext, native.PathIndex
+				v.SuggestedRegion = native.SuggestedRegion
+				if code == "invalid_argument" && v.PointContext != nil {
+					v.Message = c.Text("point_outside_window")
+				}
+				if code == "target_obscured" && v.SuggestedRegion != nil {
+					v.Message = c.Text("inspect_overlay")
+				}
+			}
 			if name == "computer_action" || name == "computer_background" || name == "computer_clipboard" || name == "computer_app" {
 				v.Delivery = "not_delivered"
 				if receipt, ok := r.value.(actionResult); ok {

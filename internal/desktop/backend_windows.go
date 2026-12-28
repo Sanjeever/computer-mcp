@@ -849,16 +849,47 @@ func (b *winBackend) ClickHit(ctx context.Context, p Point) ClickHit {
 }
 
 func windowsPointFailure(target Window, point w.POINT, hit, root w.HWND, reason string, cause error) error {
+	info := &PointContext{Space: "screen", Point: Point{X: float64(point.X), Y: float64(point.Y)}, WindowBounds: target.Bounds}
+	failure := &Error{Code: "target_obscured", PointContext: info}
 	detail := fmt.Sprintf("target_window_id=%s; desktop_point=(%d,%d)", target.ID, point.X, point.Y)
 	if hit == 0 || root == 0 {
-		return Fail("target_obscured", "reason=no_window_at_point; "+detail)
+		info.HitRelation = "no_window"
+		failure.Detail = "reason=no_window_at_point; " + detail
+		return failure
 	}
 	owner, _ := w.GetWindow(root, w.GW_OWNER)
-	detail = fmt.Sprintf("reason=%s; %s; hit_window_id=%s; hit_root_window_id=%s; hit_owner_window_id=%s", reason, detail, windowID(hit), windowID(root), windowID(owner))
+	info.HitRootWindowID = windowID(root)
+	var pid uint32
+	if w.GetWindowThreadProcessId(root, &pid) != 0 && pid != 0 {
+		info.HitRelation = "other_process"
+		if int(pid) == target.PID {
+			info.HitRelation = "same_process"
+			if h, err := hwnd(target.ID); err == nil && root != h && ownedByWindow(root, h, pid) {
+				info.HitRelation = "owned_popup"
+			}
+			var rect w.RECT
+			if ok, _ := w.GetWindowRect(root, &rect); ok != 0 {
+				failure.SuggestedRegion = overlayRegion(winRect(rect), info.Point)
+			}
+		}
+	}
+	detail = fmt.Sprintf("reason=%s; %s; hit_window_id=%s; hit_root_window_id=%s; hit_owner_window_id=%s", reason, detail, windowID(hit), info.HitRootWindowID, windowID(owner))
 	if cause != nil {
 		detail += "; " + cause.Error()
 	}
-	return Fail("target_obscured", detail)
+	failure.Detail = detail
+	return failure
+}
+
+// Offer a bounded observation, never redirect input to a covering window.
+func overlayRegion(bounds Rect, point Point) *Rect {
+	if !bounds.Valid() || !bounds.Contains(point) {
+		return nil
+	}
+	width, height := min(bounds.Width, 480), min(bounds.Height, 320)
+	x := max(bounds.X, min(point.X-240, bounds.X+bounds.Width-width))
+	y := max(bounds.Y, min(point.Y-160, bounds.Y+bounds.Height-height))
+	return &Rect{X: x, Y: y, Width: width, Height: height}
 }
 
 func ownedByWindow(popup, target w.HWND, targetPID uint32) bool {

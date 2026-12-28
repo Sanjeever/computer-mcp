@@ -3,6 +3,8 @@ package desktop
 import (
 	"context"
 	"errors"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,49 @@ import (
 )
 
 const fixturePopupButtonName = "Select fixture popup item"
+
+func TestHiddenPopupHitDiagnostics(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	create := func(owner w.HWND) w.HWND {
+		h, code := w.CreateWindowExW(w.WS_EX_NOACTIVATE, w.StrToPwstr("STATIC"), nil, w.WS_POPUP, 20, 20, 620, 420, owner, 0, 0, nil)
+		if h == 0 {
+			t.Fatal(code)
+		}
+		return h
+	}
+	parent := create(0)
+	defer w.DestroyWindow(parent)
+	child := create(parent)
+	defer w.DestroyWindow(child)
+	unowned := create(0)
+	defer w.DestroyWindow(unowned)
+	target := Window{ID: windowID(parent), PID: os.Getpid()}
+	for _, tc := range []struct {
+		h            w.HWND
+		relationship string
+	}{{child, "owned_popup"}, {unowned, "same_process"}} {
+		var rect w.RECT
+		if ok, code := w.GetWindowRect(tc.h, &rect); ok == 0 {
+			t.Fatal(code)
+		}
+		p := w.POINT{X: rect.Right - 1, Y: rect.Bottom - 1}
+		var got *Error
+		err := windowsPointFailure(target, p, tc.h, tc.h, "other_window_at_point", nil)
+		if !errors.As(err, &got) || got.PointContext == nil || got.PointContext.HitRelation != tc.relationship || got.PointContext.HitRootWindowID != windowID(tc.h) {
+			t.Fatal(err)
+		}
+		if got.SuggestedRegion == nil || !got.SuggestedRegion.Contains(got.PointContext.Point) || got.SuggestedRegion.Width > 480 || got.SuggestedRegion.Height > 320 {
+			t.Fatal(got.SuggestedRegion)
+		}
+	}
+	target.PID = -1
+	var got *Error
+	err := windowsPointFailure(target, w.POINT{X: 21, Y: 21}, child, child, "other_window_at_point", nil)
+	if !errors.As(err, &got) || got.PointContext.HitRelation != "other_process" || got.SuggestedRegion != nil {
+		t.Fatal(err)
+	}
+}
 
 func createWindowsPopupFixture(t *testing.T, root w.HWND, fixture *windowsFixture) w.HWND {
 	t.Helper()

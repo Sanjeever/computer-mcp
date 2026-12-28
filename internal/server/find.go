@@ -75,6 +75,8 @@ type foundControl struct {
 }
 
 type searchResult struct {
+	// Arguments for the original or annotated image coordinate frame.
+	ImageInput *imageInput `json:"image_input,omitempty"`
 	// Actual capture source when explicitly selected.
 	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Desktop bounds represented by the numbered image.
@@ -168,6 +170,7 @@ func search(ctx context.Context, s *state, a FindArgs) (searchResult, error) {
 	snap := r.value.(*Snapshot)
 	out := searchResult{Window: w, Matches: []foundControl{}, Truncated: snap.Truncated, image: r.image, ImageWidth: snap.ImageWidth, ImageHeight: snap.ImageHeight}
 	if a.Annotate {
+		out.ImageInput = snap.ImageInput
 		region := snap.Region
 		out.Region = &region
 		out.CaptureEngine = snap.CaptureEngine

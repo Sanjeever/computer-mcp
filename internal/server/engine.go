@@ -22,6 +22,8 @@ import (
 const snapshotLifetime = 60 * time.Second
 
 type Snapshot struct {
+	// Arguments for using the returned image's pixels directly on a live step.
+	ImageInput *imageInput `json:"image_input,omitempty"`
 	// Raw image comparison and patch geometry for opt-in visual observations.
 	VisualDiff *visualDiff `json:"visual_diff,omitempty"`
 	// Explicit native capture engine used for this image.
@@ -53,6 +55,13 @@ type Snapshot struct {
 }
 
 func (s *Snapshot) stamp() {
+	if s.ImageWidth > 0 && s.ImageHeight > 0 {
+		if s.Window == nil {
+			s.ImageInput = &imageInput{Space: "desktop_image"}
+		} else if !s.Window.Menu {
+			s.ImageInput = &imageInput{Space: "image", WindowID: s.Window.ID}
+		}
+	}
 	s.Created = time.Now().UTC()
 	s.ExpiresAt = s.Created.Add(snapshotLifetime)
 }
@@ -1262,12 +1271,12 @@ func mapDragPath(ctx context.Context, snap *Snapshot, path []desktop.Point) ([]d
 
 func checkDragPath(ctx context.Context, backend desktop.Backend, window *desktop.Window, points []desktop.Point) error {
 	if window != nil {
-		for _, point := range points {
+		for i, point := range points {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			if err := backend.CheckPoint(*window, point, false); err != nil {
-				return err
+				return pathFailure(err, i)
 			}
 		}
 	}

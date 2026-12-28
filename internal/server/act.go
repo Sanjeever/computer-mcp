@@ -392,6 +392,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		if r.err == nil {
 			s.images.remember(s.snapshot)
 			receipt.image = r.image
+			receipt.ImageInput = s.snapshot.ImageInput
 			receipt.ImageWidth, receipt.ImageHeight = s.snapshot.ImageWidth, s.snapshot.ImageHeight
 		}
 		return r.err
@@ -568,10 +569,10 @@ func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *deskto
 		if err != nil {
 			return err
 		}
-		for _, p := range a.Path {
+		for i, p := range a.Path {
 			point, err := convert(p)
 			if err != nil {
-				return err
+				return pathFailure(err, i)
 			}
 			in.Path = append(in.Path, point)
 		}

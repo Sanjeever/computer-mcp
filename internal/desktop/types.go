@@ -304,7 +304,28 @@ type ClickHitObserver interface {
 type Error struct {
 	Code   string
 	Detail string
+	// Structured hit or coordinate diagnostics for pointer failures.
+	PointContext *PointContext
+	// Zero-based vertex of an invalid or obscured drag path.
+	PathIndex *int
+	// Optional desktop crop for inspecting a same-process overlay.
+	SuggestedRegion *Rect
+}
+
+type PointContext struct {
+	// Coordinate system of the rejected point.
+	Space string `json:"space"`
+	// Point in the specified coordinate space.
+	Point Point `json:"point"`
+	// Actual target window rectangle on the desktop.
+	WindowBounds Rect `json:"window_bounds"`
+	// Window-relative equivalent only if the caller meant a desktop point.
+	IfScreenUseWindowPoint *Point `json:"if_screen_use_window_point,omitempty"`
+	// Window found by the native hit test.
+	HitRootWindowID string `json:"hit_root_window_id,omitempty"`
+	// Relationship of the topmost window to the requested target.
+	HitRelation string `json:"hit_relation,omitempty"`
 }
 
 func (e *Error) Error() string       { return fmt.Sprintf("%s: %s", e.Code, e.Detail) }
-func Fail(code, detail string) error { return &Error{code, detail} }
+func Fail(code, detail string) error { return &Error{Code: code, Detail: detail} }

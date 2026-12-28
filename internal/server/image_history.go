@@ -1,10 +1,28 @@
 package server
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
+
+type imageInput struct {
+	// Copy this space to a live point or drag step.
+	Space string `json:"space"`
+	// Pin the image owner even if a popup subsequently takes focus.
+	WindowID string `json:"window_id,omitempty"`
+}
+
+func pathFailure(err error, index int) error {
+	var native *desktop.Error
+	if !errors.As(err, &native) {
+		return err
+	}
+	copyErr := *native
+	copyErr.PathIndex = &index
+	return &copyErr
+}
 
 // Retain just the image transform for each window. Internal OCR captures and
 // tree-only searches must not replace the coordinate frame the caller saw.

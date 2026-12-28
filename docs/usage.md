@@ -83,6 +83,10 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+Copy the fields of `image_input` into a pointer step, for example `{"action":"click","window_id":"…","space":"image","point":{"x":140,"y":80}}`. Use the pixel coordinates as shown, even for a resized image or a cropped patch. Desktop images use `desktop_image` without a window ID. Omitting `space` still means native coordinates relative to the selected window. Refresh after a popup opens. Checkpoint and numbered images also include this hint.
+
+For out-of-window input, `error.point_context` includes the rejected point, coordinate space and current window bounds. If a window-relative point would fit as a desktop coordinate, `if_screen_use_window_point` gives the corresponding local point for review. A rejected drag can report its zero-based `path_index`. On Windows, `target_obscured` can identify the covering root and its relationship to the target. For a same-process overlay, inspect `error.suggested_region` with `computer_observe` using `desktop:true` before deciding whether to act. The server does not redirect input.
+
 Use `computer_find({"text":"Save"})` as shorthand for a `target.text` substring search. It can narrow `target.role` but cannot accompany a ref or conflicting text. Key actions accept either `["esc"]` or `["escape"]`, including inside workflows.
 
 Use `computer_act({"action":"point","target":{"name":"Save"},"duration_ms":1200})` to show a click-through Windows guide at a visible target without moving the mouse. A point, named template or OCR text also works. The ring and arrow disappear before the next step or on cancellation. Duration is 100–3000 ms, default 1000. The receipt reports `mode:"guide"` and `delivery:"not_delivered"` because no input was sent.

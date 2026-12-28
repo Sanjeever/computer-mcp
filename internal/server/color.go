@@ -20,6 +20,7 @@ type pixelResult struct {
 }
 
 func (a Step) windowPoint(s *state, w desktop.Window, p desktop.Point, physical bool) (desktop.Point, error) {
+	original := p
 	switch a.Space {
 	case "image":
 		return s.images.point(w, p, physical)
@@ -32,7 +33,15 @@ func (a Step) windowPoint(s *state, w desktop.Window, p desktop.Point, physical 
 		p.Y += w.Bounds.Y
 	}
 	if !w.Bounds.Contains(p) {
-		return p, desktop.Fail("invalid_argument", "point outside window")
+		space := a.Space
+		if space == "" {
+			space = "window"
+		}
+		info := &desktop.PointContext{Space: space, Point: original, WindowBounds: w.Bounds}
+		if space == "window" && w.Bounds.Contains(original) {
+			info.IfScreenUseWindowPoint = &desktop.Point{X: original.X - w.Bounds.X, Y: original.Y - w.Bounds.Y}
+		}
+		return p, &desktop.Error{Code: "invalid_argument", Detail: "point outside window", PointContext: info}
 	}
 	return p, nil
 }
