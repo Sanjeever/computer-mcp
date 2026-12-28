@@ -1,0 +1,77 @@
+package server
+
+import (
+	"image"
+	"image/color"
+	"testing"
+
+	"github.com/Sanjeever/computer-mcp/internal/desktop"
+)
+
+func TestTemplateSession(t *testing.T) {
+	_, f := setup()
+	b := &pixelDesktop{fakeDesktop: f, pixels: image.NewRGBA(image.Rect(0, 0, 1000, 500))}
+	stamp := func(x, y int, r byte) {
+		for i := range 4 {
+			b.pixels.SetRGBA(x+i, y+i, color.RGBA{R: r, G: 100, B: byte(i * 50), A: 255})
+		}
+	}
+	stamp(3, 5, 200)
+	cs, _ := connectBatchTest(t, b)
+	var got batchResult
+	r := batchTestCall(t, cs, "computer_act", map[string]any{"action": "save_template", "template_id": "icon", "region": desktop.Rect{X: -97, Y: 105, Width: 4, Height: 4}}, &got)
+	if r.IsError || len(got.Steps) != 1 || got.Steps[0].Template.Bounds.X != -97 {
+		t.Fatal(got)
+	}
+	b.pixels = image.NewRGBA(b.pixels.Bounds())
+	stamp(996, 496, 201)
+	var out batchResult
+	r = batchTestCall(t, cs, "computer_run", map[string]any{"steps": []any{
+		map[string]any{"action": "find_image", "template_id": "icon"},
+		map[string]any{"action": "wait", "until": "image", "template_id": "icon", "tolerance": 1},
+		map[string]any{"action": "click", "template_id": "icon", "tolerance": 1},
+	}}, &out)
+	if r.IsError || len(out.Steps) != 3 || out.Steps[0].Template.Bounds != nil || out.Steps[1].Template.Bounds.X != 896 || f.input.Point != (desktop.Point{X: 898, Y: 598}) || f.inputs != 1 {
+		t.Fatalf("%+v %+v", out, f.input)
+	}
+	stamp(40, 50, 200)
+	var stop batchResult
+	r = batchTestCall(t, cs, "computer_act", map[string]any{"action": "click", "template_id": "icon", "tolerance": 1}, &stop)
+	if !r.IsError || stop.Failure.Code != "ambiguous_target" || !stop.Steps[0].Template.Multiple || f.inputs != 1 {
+		t.Fatal(stop)
+	}
+}
+
+func TestTemplateBoundsAndEviction(t *testing.T) {
+	s, f := setup()
+	s.backend = &pixelDesktop{fakeDesktop: f, pixels: image.NewRGBA(image.Rect(0, 0, 1000, 500))}
+	a := ActArgs{Step: Step{Action: "save_template", Region: &desktop.Rect{X: 5, Y: 110, Width: 4, Height: 5}}}
+	for _, id := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"} {
+		a.TemplateID = id
+		if r := act(t.Context(), s, a); r.err != nil {
+			t.Fatal(r.err)
+		}
+	}
+	a.TemplateID = "a"
+	a.Action = "find_image"
+	requireCode(t, act(t.Context(), s, a), "stale_target")
+	a.Action = "save_template"
+	a.Region.Width = 257
+	requireCode(t, act(t.Context(), s, a), "invalid_argument")
+	a.Action = "click"
+	a.Target = Target{Name: "Save"}
+	requireCode(t, act(t.Context(), s, a), "invalid_argument")
+}
+
+func BenchmarkFindTemplate(b *testing.B) {
+	data := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
+	data.SetRGBA(1900, 1050, color.RGBA{R: 255, A: 255})
+	template := newTemplate("icon", data.SubImage(image.Rect(1888, 1048, 1920, 1080)).(*image.RGBA))
+	b.ReportAllocs()
+	for b.Loop() {
+		got := template.search(b.Context(), data, desktop.Rect{}, 0)
+		if got.Bounds == nil || got.Bounds.X != 1888 || got.Multiple {
+			b.Fatal(got)
+		}
+	}
+}

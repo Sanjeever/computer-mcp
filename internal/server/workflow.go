@@ -86,7 +86,7 @@ func (a Step) validateWait() error {
 			return nil
 		}
 		return desktop.Fail("invalid_argument", "control waits require live filters, not a ref")
-	case "window", "closed", "dialog", "stable", "changed", "color":
+	case "window", "closed", "dialog", "stable", "changed", "color", "image":
 		if !has {
 			return nil
 		}
@@ -143,6 +143,9 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 	a.WindowSelector = WindowSelector{WindowID: w.ID}
 	result.WindowID = w.ID
 	switch a.Until {
+	case "image":
+		err := a.inspectTemplate(ctx, s, w, result, frame)
+		return err == nil && result.Template.Bounds != nil, err
 	case "color":
 		err := a.inspectColor(ctx, s, w, result, frame)
 		return err == nil && result.Pixels.Count > 0, err

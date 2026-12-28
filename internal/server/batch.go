@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Match or saved region in native desktop coordinates.
+	Template *templateResult `json:"template,omitempty"`
 	// Native RGB sample or matching pixel information.
 	Pixels *pixelResult `json:"pixels,omitempty"`
 	// Actual accessibility operation selected for a live step.

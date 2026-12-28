@@ -81,6 +81,7 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	templates      []visualTemplate
 	desktopImage   *Snapshot
 	images         imageHistory
 	searches       searchHistory

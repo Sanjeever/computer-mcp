@@ -51,6 +51,8 @@ type Step struct {
 	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Requested RGB color for native window searches.
 	Color string `json:"color,omitempty"`
+	// Caller-assigned name of a native-resolution crop held in this session.
+	TemplateID string `json:"template_id,omitempty"`
 	// Inclusive per-channel variation allowed in a color match.
 	Tolerance int `json:"tolerance,omitempty"`
 	// Per-condition time budget.
@@ -78,8 +80,17 @@ func (a Step) validate() error {
 		return err
 	}
 	has := a.Target != (Target{})
+	template := a.TemplateID != ""
+	if template || a.Action == "save_template" || a.Action == "find_image" || a.Until == "image" {
+		if err := a.validateTemplate(); err != nil {
+			return err
+		}
+		if a.Action == "click" || a.Action == "move" || a.Action == "scroll" {
+			has = true
+		}
+	}
 	if a.CaptureEngine != "" {
-		visual := a.Action == "screenshot" || a.Action == "pixel" || a.Action == "find_color" || a.Until == "color" || a.Until == "changed" || a.Until == "stable"
+		visual := template || a.Action == "screenshot" || a.Action == "pixel" || a.Action == "find_color" || a.Until == "color" || a.Until == "changed" || a.Until == "stable"
 		if !visual || (a.CaptureEngine != "dxgi" && a.CaptureEngine != "wgc") {
 			return bad("use dxgi or wgc on a visual step")
 		}
@@ -98,10 +109,10 @@ func (a Step) validate() error {
 		if _, err := a.colorRange(); err != nil {
 			return err
 		}
-	} else if a.Color != "" || a.Tolerance != 0 {
+	} else if a.Color != "" || !template && a.Tolerance != 0 {
 		return bad("color and tolerance require find_color or a color wait")
 	}
-	if a.Region != nil && (!a.Region.Valid() || a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed" && !colorQuery) {
+	if a.Region != nil && (!a.Region.Valid() || !template && a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed" && !colorQuery) {
 		return bad("region requires a screenshot or visual wait")
 	}
 	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
@@ -117,7 +128,7 @@ func (a Step) validate() error {
 		if a.Point == nil || has || a.Mode != "" || a.Value != nil || !slices.Contains([]string{"", "window", "normalized", "screen", "image"}, a.Space) {
 			return bad("pixel requires one window, screen, normalized or image point")
 		}
-	case "read", "wait", "screenshot", "find_color":
+	case "read", "wait", "screenshot", "find_color", "save_template", "find_image":
 		if a.Point != nil || a.Mode != "" || a.Value != nil {
 			return bad("unexpected observation arguments")
 		}
@@ -304,6 +315,31 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return err
 	}
 	receipt.WindowID = w.ID
+	if a.TemplateID != "" {
+		if err := a.inspectTemplate(ctx, s, w, receipt, nil); err != nil {
+			return err
+		}
+		if a.Action == "save_template" || a.Action == "find_image" {
+			return nil
+		}
+		match := receipt.Template
+		if match.Bounds == nil {
+			return desktop.Fail("target_not_found", "template")
+		}
+		if match.Multiple {
+			return desktop.Fail("ambiguous_target", "multiple template matches")
+		}
+		point := match.Bounds.Center()
+		a.Point = &point
+		a.Space = "screen"
+		current, err := findWindow(s.backend, w.ID, false)
+		if err != nil {
+			return err
+		}
+		if current.PID != w.PID || current.Bounds != w.Bounds || current.Active != w.Active || current.BlockedBy != "" {
+			return desktop.Fail("stale_target", "window changed during template search")
+		}
+	}
 	if a.Action == "pixel" || a.Action == "find_color" {
 		return a.inspectColor(ctx, s, w, receipt, nil)
 	}

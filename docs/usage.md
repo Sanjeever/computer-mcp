@@ -83,6 +83,10 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+For a Windows icon without an accessible name, save a distinctive native-resolution crop with `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}`. Use whole desktop pixels. The process retains eight named templates up to 256×256 each in memory. Reusing a name replaces the crop. Use the same scale and theme when searching.
+
+Use `{"action":"find_image","template_id":"export","tolerance":3}` to locate the crop or `{"action":"wait","until":"image","template_id":"export"}` to wait for it. Each RGB channel of every pixel must match within tolerance (default zero). An optional `region` limits the search. The first desktop rectangle appears in `steps[].template.bounds` when found. A second match sets `multiple:true`. Click, move and scroll accept `template_id` and recheck for a unique match before using its center. DXGI searches sample the visible screen and cannot drive a background template click.
+
 On Windows 10 version 1903 or later, try `computer_observe({"window_id":"…","screenshot_only":true,"capture_engine":"wgc"})` for a composited application window. Windows may show a capture border. WGC maps the image to the actual frame bounds, which can exclude invisible resize margins. Use the returned image coordinates. Both `wgc` and `dxgi` also work as explicit sources for visual waits, color queries and screenshot steps. Capture closes at the end of the operation. An unavailable engine returns an error without switching sources.
 
 On Windows use `computer_observe({"desktop":true,"capture_engine":"dxgi"})` for DXGI Desktop Duplication. A window observation needs `screenshot:true` and `capture_mode:"screen"`. A `screenshot` step or a `changed` or `stable` wait with `capture_engine:"dxgi"` also samples the **visible screen**, including covering windows. Use a whole-pixel region on one unrotated display. The wait reuses its capture session until it returns. A missing driver, unsupported output or lost session returns an error. Omit the engine for the usual capture path.

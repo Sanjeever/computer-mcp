@@ -89,6 +89,10 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+对于没有无障碍名称的 Windows 图标，可用 `{"action":"save_template","template_id":"export","region":{"x":120,"y":150,"width":24,"height":24}}` 保存有辨识度的原始分辨率图像。区域使用整数桌面像素。进程在内存中保留最近八个命名模板，每个最大 256×256。同名保存会替换旧模板。查找时应保持相同缩放比例和主题。
+
+用 `{"action":"find_image","template_id":"export","tolerance":3}` 定位图标，或用 `{"action":"wait","until":"image","template_id":"export"}` 等待它出现。每个像素的 RGB 各通道都须在容差内，默认容差为零。可用 `region` 缩小范围。找到后，`steps[].template.bounds` 返回首个匹配的桌面矩形，发现第二个匹配时标记 `multiple:true`。click、move、scroll 支持 `template_id`，执行前重新查找并使用唯一匹配的中心点。DXGI 搜索的是可见屏幕，不能用于后台模板点击。
+
 在 Windows 10 1903 及以上系统中，可用 `computer_observe({"window_id":"…","screenshot_only":true,"capture_engine":"wgc"})` 捕获合成渲染的应用窗口。系统可能显示捕获边框。WGC 按实际画面边界映射图片，可能不含不可见的窗口缩放边缘。请使用返回图片的坐标。`wgc` 和 `dxgi` 均可显式用于视觉等待、颜色查询和截图步骤，操作结束后关闭捕获。引擎不可用时返回错误，不切换来源。
 
 Windows 可用 `computer_observe({"desktop":true,"capture_engine":"dxgi"})` 启用 DXGI 桌面复制。窗口观察需同时设置 `screenshot:true` 和 `capture_mode:"screen"`。`screenshot` 步骤和 `changed`、`stable` 等待指定 `capture_engine:"dxgi"` 时同样采样**屏幕可见内容**，包括遮挡窗口。区域须位于单个未旋转的显示器内并使用整数像素。等待结束前复用同一捕获会话。驱动缺失、输出不支持或会话失效时返回错误。省略引擎时沿用默认捕获路径。
