@@ -23,6 +23,7 @@ type toolFailure struct {
 func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "computer-mcp", Version: version}, &mcp.ServerOptions{Instructions: c.Text("instructions")})
 	register(s, e, c, "computer_status", true, status)
+	register(s, e, c, "computer_run", false, run)
 	register(s, e, c, "computer_act", false, act)
 	register(s, e, c, "computer_find", true, find)
 	register(s, e, c, "computer_window", false, window)
@@ -58,10 +59,23 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 	}
-	if name == "computer_act" {
-		for _, key := range []string{"action", "point", "text", "path", "observe_after"} {
-			schema.Properties[key].Description = c.Text("act_" + key)
+	if name == "computer_act" || name == "computer_run" {
+		step := schema
+		if name == "computer_run" {
+			schema.Properties["steps"].Description = c.Text("run_steps")
+			step = schema.Properties["steps"].Items
+			step.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+			step.Properties["target"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 		}
+		for key, prop := range step.Properties {
+			if d, ok := c["act_"+key]; ok {
+				prop.Description = d
+			} else if d, ok := c[key]; ok {
+				prop.Description = d
+			}
+		}
+		schema.Properties["observe_after"].Description = c.Text("act_observe_after")
+		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 	}
 	if name == "computer_action" {
 		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck", "select", "expand", "collapse", "legacy_invoke", "focus", "scroll_into_view", "set_range", "legacy_select", "legacy_set_value"}
@@ -126,6 +140,11 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 			return nil, nil, err
 		}
 		result := &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(data)}}}
+		for _, step := range batch.Steps {
+			if len(step.image) > 0 {
+				result.Content = append(result.Content, &mcp.ImageContent{Data: step.image, MIMEType: "image/jpeg"})
+			}
+		}
 		if len(r.image) > 0 {
 			result.Content = append(result.Content, &mcp.ImageContent{Data: r.image, MIMEType: "image/jpeg"})
 		}

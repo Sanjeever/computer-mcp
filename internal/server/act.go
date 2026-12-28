@@ -40,6 +40,10 @@ type Step struct {
 	Path []desktop.Point `json:"path,omitempty"`
 	// Drag duration.
 	Duration int `json:"duration_ms,omitempty"`
+	// Condition observed by a wait step.
+	Until string `json:"until,omitempty"`
+	// Per-condition time budget.
+	Timeout int `json:"timeout_ms,omitempty"`
 }
 
 type ActArgs struct {
@@ -63,6 +67,9 @@ func (a Step) validate() error {
 		return err
 	}
 	has := a.Target != (Target{})
+	if a.Action != "wait" && (a.Until != "" || a.Timeout != 0) {
+		return bad("until and timeout_ms require wait")
+	}
 	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
 		a.Action != "click" && (a.Button != "" || a.Count != 0) ||
 		a.Action != "scroll" && (a.DX != 0 || a.DY != 0) ||
@@ -72,6 +79,16 @@ func (a Step) validate() error {
 		return bad("arguments do not apply to " + a.Action)
 	}
 	switch a.Action {
+	case "read", "wait", "screenshot":
+		if a.Point != nil || a.Mode != "" || a.Value != nil {
+			return bad("unexpected observation arguments")
+		}
+		if a.Action == "wait" {
+			return a.validateWait()
+		}
+		if has != (a.Action == "read") {
+			return bad("read requires a target; screenshot takes a window")
+		}
 	case "click", "move", "scroll", "drag":
 		if a.Action == "drag" {
 			if a.Point != nil || has {
@@ -183,11 +200,30 @@ func (a Step) route(e *desktop.Element) string {
 }
 
 func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, report func()) error {
+	if a.Action == "wait" {
+		return a.waitFor(ctx, s, receipt)
+	}
 	w, e, err := a.locate(ctx, s)
 	if err != nil {
 		return err
 	}
 	receipt.WindowID = w.ID
+	if a.Action == "screenshot" {
+		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true}, &w)
+		if r.err == nil {
+			receipt.image = r.image
+			receipt.ImageWidth, receipt.ImageHeight = s.snapshot.ImageWidth, s.snapshot.ImageHeight
+		}
+		return r.err
+	}
+	if a.Action == "read" {
+		r := readSnapshotText(ctx, s, s.snapshot, ReadArgs{ElementID: e.ID})
+		if r.err == nil {
+			read := r.value.(textResult)
+			receipt.Read = &read
+		}
+		return r.err
+	}
 	receipt.Mode = a.route(e)
 	publish := func(r actionResult) {
 		receipt.Delivery = r.Delivery
@@ -338,10 +374,10 @@ func act(ctx context.Context, s *state, a ActArgs) response {
 	if err := a.validate(); err != nil {
 		return response{err: err}
 	}
-	return executeSteps(ctx, s, []Step{a.Step}, a.ObserveAfter)
+	return executeSteps(ctx, s, WindowSelector{}, []Step{a.Step}, a.ObserveAfter)
 }
 
-func executeSteps(ctx context.Context, s *state, steps []Step, after *ActionObservation) response {
+func executeSteps(ctx context.Context, s *state, scope WindowSelector, steps []Step, after *ActionObservation) response {
 	p := batchProgress{actions: make([]batchStepResult, len(steps)), observeAfter: after != nil}
 	for i := range steps {
 		p.actions[i] = batchStepResult{Status: "not_run", Delivery: "not_delivered"}
@@ -352,9 +388,13 @@ func executeSteps(ctx context.Context, s *state, steps []Step, after *ActionObse
 		if err := ctx.Err(); err != nil {
 			return p.interrupted(err)
 		}
+		if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 {
+			step.WindowSelector = scope
+		}
 		if err := step.execute(ctx, s, &p.actions[i], report); err != nil {
 			return p.interrupted(err)
 		}
+		scope = WindowSelector{WindowID: p.actions[i].WindowID}
 		p.actions[i].Status = "completed"
 		p.completed++
 		report()

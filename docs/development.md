@@ -27,6 +27,8 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 ## Architecture decisions
 
+Live actions re-query controls on the locked worker because traversals replace native references. Numbered searches retain bounded Go metadata per window. Workflows share the batch progress publisher so a blocked native call cannot hide prior dispatches. Only completed checkpoints enter published progress.
+
 Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy buttons can expose an explicit MSAA default action. A control batch retains the original references inside one job. Each step checks the window and element again, reads back state when possible and publishes its receipt before the next step. A command may precede other steps. Its receipt stays unverified even if a later read succeeds. Background messages target a verified window or native child without using the physical input path.
 
 Exact Windows ID and role queries walk the same bounded control view using a reduced UIA cache. They fetch the full property set for matches and recheck the filters. This keeps the scan, depth and time limits. Broad role matches can cost an extra refresh per match, so compare timings with an unfiltered observation on the same fixture.

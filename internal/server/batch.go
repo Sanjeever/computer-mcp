@@ -53,6 +53,9 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	image            []byte
+	ImageWidth       int         `json:"image_width,omitempty"`
+	ImageHeight      int         `json:"image_height,omitempty"`
 	WindowID         string      `json:"window_id,omitempty"`
 	Mode             string      `json:"mode,omitempty"`
 	Status           string      `json:"status"`

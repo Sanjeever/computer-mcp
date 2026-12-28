@@ -52,6 +52,8 @@ macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能
 
 ## 工具
 
+用 `computer_find` 按名称或角色定位控件。用 `computer_act` 执行单步操作，或用 `computer_run` 跨窗口组合控件操作、键盘、指针输入、条件等待和截图检查点。
+
 表单可用 `computer_batch` 一次执行最多32 个控件动作。Windows 支持通过 `computer_read` 读取控件文本，用 `computer_background` 显式发送窗口消息。启动器包附带可选的 [Computer MCP Skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp)，将该文件夹安装到客户端技能目录即可启用。
 
 调用 `computer_status` 检查权限与能力。通过 `computer_window` 列出窗口，将准确的 `window_id` 传给 `computer_observe`。使用 `computer_action` 执行控件在 `available_actions` 中列出的动作，无需激活窗口。需要物理输入时，先激活目标再重新观察。[工具说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#工具)

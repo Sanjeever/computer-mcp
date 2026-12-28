@@ -68,6 +68,25 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ## 工具
 
+### 实时工作流
+
+`computer_run` 支持 1 到 32 步，开始前检查参数结构，每步执行时重新定位。首步默认使用请求指定的窗口或活动窗口，后续步骤沿用上一步结果窗口，可通过步骤内的窗口条件或编号切换。以下示例适用于带有所属导出对话框的 Windows 应用。
+
+```json
+{
+  "by_title": "Report",
+  "steps": [
+    { "action": "click", "target": { "name": "Export" } },
+    { "action": "wait", "until": "dialog" },
+    { "action": "wait", "until": "enabled", "target": { "name": "File name" } },
+    { "action": "fill", "target": { "name": "File name" }, "value": "report.csv" },
+    { "action": "screenshot" }
+  ]
+}
+```
+
+`wait` 配合实时控件条件支持 `present`、`absent`、`focused`、`enabled`。截断的控件树无法证明控件消失。窗口条件包括 `window`（出现）、`closed`（准确 ID 消失）、`dialog`（同进程阻塞窗口或当前活动的所属窗口）、`changed` 和 `stable`（从等待开始比较限宽 640 像素的 JPEG，至少 250 毫秒相同视为稳定）。无法获取所属关系时请显式指定窗口。默认超时 5000 毫秒，最长 10000 毫秒，整个请求共 15 秒。Windows 的 `read` 每步最多返回 4000 字符。最多三个截图步骤，JPEG 按顺序返回，最终图片排在其后。失败保留已完成步骤的回执和截图，继续前检查从零开始的 `stopped_at` 和 `delivery`。没有回滚或重放。
+
 使用 `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` 或 `{"action":"fill","target":{"ref":2},"value":"Ada"}`，无需快照 ID。实时查询须唯一匹配。窗口选择条件与 `computer_find` 相同，ref 自带窗口。结果的 `steps[0]` 包含窗口 ID、执行方式和派发状态。加上 `observe_after:{"screenshot":true}` 返回新控件树和 JPEG。
 
 - `auto` 在普通点击支持 invoke 时选择语义操作，其他指针操作使用物理输入。指定控件的 key 或 type 使用 Windows 后台消息，省略控件时向当前焦点发送物理输入。可指定 `semantic`、`physical` 或 Windows `background`，不会重试。用 `activate` 显式切换焦点。

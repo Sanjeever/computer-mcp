@@ -62,6 +62,25 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+### Live workflows
+
+`computer_run` accepts 1–32 steps. It checks argument shapes before starting and resolves targets at each step. The first step uses the request window or the active window. Later steps inherit the last result window. Override with a step selector or a numbered ref. For example, on a Windows app with an owned export dialog:
+
+```json
+{
+  "by_title": "Report",
+  "steps": [
+    { "action": "click", "target": { "name": "Export" } },
+    { "action": "wait", "until": "dialog" },
+    { "action": "wait", "until": "enabled", "target": { "name": "File name" } },
+    { "action": "fill", "target": { "name": "File name" }, "value": "report.csv" },
+    { "action": "screenshot" }
+  ]
+}
+```
+
+`wait` accepts `present`, `absent`, `focused` or `enabled` with live control filters. A truncated tree cannot prove absence. Window conditions include `window` (appears), `closed` (exact ID disappears), `dialog` (same-process blocker or active owned window), `changed` and `stable` (640-pixel width limit, compare JPEGs from the start of the wait, unchanged for at least 250 ms for stability). Use an explicit window selector when ownership is unavailable. Timeout defaults to 5000 ms, maximum 10000. The whole request has 15 seconds. Each Windows `read` returns up to 4000 characters. Up to three screenshot steps return JPEGs in order, followed by any final image. Errors retain completed receipts and images. Check zero-based `stopped_at` and `delivery` before continuing. No rollback or replay.
+
 Use `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` or `{"action":"fill","target":{"ref":2},"value":"Ada"}` without a snapshot ID. A live query must have one unambiguous match. Use a window selector as in `computer_find`. A ref supplies its own window. The response includes `steps[0]` with window ID, mode and delivery. Add `observe_after:{"screenshot":true}` for a fresh tree and JPEG.
 
 - `auto` chooses semantic invoke for a plain click when advertised, physical input for other pointer operations and Windows background messages for targeted key or type. No target on key/type means physical input at the current focus. Override with `semantic`, `physical` or Windows `background`. No retries. Use `activate` explicitly to change focus.

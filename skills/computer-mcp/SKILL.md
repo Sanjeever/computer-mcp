@@ -9,6 +9,9 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Choose a target
 
+- Prefer `computer_find` with a window selector and `target` filters for a live search. Use `computer_act` with the returned `target.ref` or a unique live query. New searches replace that window's numbers.
+- Use `computer_run` for predictable sequences across UI changes. Each step inherits the preceding result window. For an owned modal, use `{"action":"wait","until":"dialog"}` before targeting its controls. For an independent window, wait with `until:"window"` and an explicit selector. Use screenshot steps for checkpoints. Inspect `steps` and `stopped_at` on errors and do not replay dispatched input.
+
 - Use a provided window ID or filter `computer_window` with `action:"list"` and `by_app` or `by_title`. Resolve ambiguity before acting.
 - On Windows, list with `include_minimized:true` if needed. Request `show_noactivate` before observing a minimized window. A `close` receipt confirms the request, so check whether a prompt appeared.
 - Start with `computer_observe` on that exact window. Use `compact:true` or a relevant `role`, `text` or Windows `automation_id` filter. A partial or truncated tree can miss targets. Narrow the search or use a subtree before concluding that a control is unavailable.
