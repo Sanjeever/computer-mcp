@@ -101,6 +101,8 @@ Windows 可用 `{"action":"pixel","point":{"x":45,"y":90}}` 读取窗口原始�
 
 Windows Unicode Edit 和 RichEdit 控件可用 `{"action":"insert","target":{"role":"edit","name":"Notes"},"text":"First\nSecond"}`。它用一条可撤销的后台消息替换选区或在插入点写入，不改剪贴板。可编辑组合框和数值框要求唯一可写编辑子控件。请求最多支持 65536 个 UTF-8 字节，控件自身可能限制长度或拒绝修改。返回 `delivered_unverified` 时可用 `read` 核实。替换整个值用 `fill`，逐字符发送用 `type`。
 
+当原文和选区位置均在 65535 个 UTF-16 单元内时，`insert` 回读原生控件并与完整预期内容比较。匹配时返回 `delivered_verified`，不匹配则以 `action_unverified` 停止工作流并保留 `delivered_unverified`。选区位置超出范围或初始文档过长时保留未核实状态。不会重复输入。
+
 滚动到初始窗口可视区域出现指定控件，可用 `{"steps":[{"action":"scroll","point":{"x":200,"y":200},"delta_y":-3}],"repeat":{"max":8,"until":{"name":"Advanced"}}}`。首次执行前及每轮结束后检查条件，首次命中则无需输入。每轮从初始窗口开始，按执行顺序返回步骤。截断且未命中时返回 `incomplete_search`，达到上限时返回 `repeat_limit` 和已完成的回执。所有轮次共用 32 步、三个截图检查点和 15 秒预算。
 
 `computer_run` 支持 1 到 32 步，开始前检查参数结构，每步执行时重新定位。首步默认使用请求指定的窗口或活动窗口，后续步骤沿用上一步结果窗口，可通过步骤内的窗口条件或编号切换。以下示例适用于带有所属导出对话框的 Windows 应用。

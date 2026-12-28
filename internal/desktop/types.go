@@ -168,7 +168,14 @@ type ActionBackend interface {
 
 // 准备和派发在同一桌面线程完成，校验失败时保留快照。
 type BackgroundBackend interface {
-	PrepareBackground(context.Context, Window, *Element, string, Input) (func() error, error)
+	PrepareBackground(context.Context, Window, *Element, string, Input) (*BackgroundDispatch, error)
+}
+
+type BackgroundDispatch struct {
+	// Send attempts the mutation once.
+	Send func() error
+	// Verify is a read-only postcondition when the recipient supports it.
+	Verify func() error
 }
 
 type TextReader interface {

@@ -164,11 +164,19 @@ func dispatchBackground(ctx context.Context, s *state, snap *Snapshot, a Backgro
 	}
 	s.snapshot = nil
 	desktop.ReportStage(ctx, "input")
-	if err = dispatch(); err != nil {
+	if err = dispatch.Send(); err != nil {
 		return response{value: result, err: err}
 	}
 	result.Delivery = "delivered_unverified"
 	publish(result)
+	if dispatch.Verify != nil {
+		desktop.ReportStage(ctx, "background_verify")
+		if err := dispatch.Verify(); err != nil {
+			return response{value: result, err: err}
+		}
+		result.Delivery = "delivered_verified"
+		publish(result)
+	}
 	if a.Hover > 0 {
 		select {
 		case <-ctx.Done():

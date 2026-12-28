@@ -36,7 +36,14 @@ func TestHiddenEditSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		value := "新消息 🌍\n" + strings.Repeat("中文", 1200)
+		verify, err := selectionReadback(h, value)
+		if err != nil || verify == nil {
+			t.Fatal(class, err)
+		}
 		if err := insertSelection(h, value); err != nil {
+			t.Fatal(class, err)
+		}
+		if err := verify(); err != nil {
 			t.Fatal(class, err)
 		}
 		got, err := controlText(h, 8192)
@@ -49,6 +56,40 @@ func TestHiddenEditSelection(t *testing.T) {
 		got, err = controlText(h, 50)
 		if err != nil || got != initial {
 			t.Fatalf("%s undo: %q %v", class, got, err)
+		}
+		if err := verify(); err == nil {
+			t.Fatal("undone edit verified as inserted")
+		}
+		if _, err := sendControlMessage(h, w.EM_SETSEL, 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		verify, err = selectionReadback(h, "left")
+		if err != nil || verify == nil {
+			t.Fatal(err)
+		}
+		if err := verify(); err == nil {
+			t.Fatal("pre-existing substring accepted without insertion")
+		}
+		if err := insertSelection(h, "left"); err != nil {
+			t.Fatal(err)
+		}
+		if err := verify(); err != nil {
+			t.Fatal(err)
+		}
+		if class == "EDIT" {
+			if _, err := sendControlMessage(h, w.EM_SETLIMITTEXT, 20, 0); err != nil {
+				t.Fatal(err)
+			}
+			verify, err = selectionReadback(h, "larger than the remaining space")
+			if err != nil || verify == nil {
+				t.Fatal(err)
+			}
+			if err := insertSelection(h, "larger than the remaining space"); err != nil {
+				t.Fatal(err)
+			}
+			if err := verify(); err == nil {
+				t.Fatal("edit length limit was not detected")
+			}
 		}
 		if _, err := sendControlMessage(h, w.EM_SETREADONLY, 1, 0); err != nil {
 			t.Fatal(err)

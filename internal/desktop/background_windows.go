@@ -124,7 +124,7 @@ func compositeEdit(parent w.HWND) (w.HWND, error) {
 	return 0, Fail("action_unavailable", "edit child search limit")
 }
 
-func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *Element, op string, in Input) (func() error, error) {
+func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *Element, op string, in Input) (*BackgroundDispatch, error) {
 	root, err := hwnd(target.ID)
 	if err != nil {
 		return nil, err
@@ -209,7 +209,25 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 	if thread == 0 || int(pid) != target.PID || w.GetAncestor(h, w.GA_ROOT) != root || w.IsWindowEnabled(h) == 0 {
 		return nil, Fail("stale_snapshot", "window membership")
 	}
-	return func() error {
+	plan := &BackgroundDispatch{}
+	if op == "insert" {
+		verify, err := selectionReadback(h, in.Text)
+		if err != nil {
+			return nil, err
+		}
+		if verify != nil {
+			plan.Verify = func() error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID || w.GetAncestor(h, w.GA_ROOT) != root {
+					return Fail("stale_target", "edit recipient changed after insertion")
+				}
+				return verify()
+			}
+		}
+	}
+	plan.Send = func() error {
 		var rect w.RECT
 		ok, _ := w.GetWindowRect(root, &rect)
 		if ok == 0 || winRect(rect) != target.Bounds || w.IsWindowEnabled(root) == 0 || w.IsWindowEnabled(h) == 0 || w.GetAncestor(h, w.GA_ROOT) != root || w.GetWindowThreadProcessId(h, &pid) != thread || int(pid) != target.PID {
@@ -315,7 +333,8 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 			return nil
 		}
 		return Fail("invalid_argument", "background operation")
-	}, nil
+	}
+	return plan, nil
 }
 
 func buttonMessages(button string) (uint32, uint32, uint32, w.WPARAM) {

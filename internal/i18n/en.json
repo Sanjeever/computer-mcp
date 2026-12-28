@@ -30,7 +30,7 @@
   "space": "window (default), normalized [0,1), screen within the target window or image from its last screenshot. Use desktop for physical points across windows and displays without a window selector.",
   "act_action": "click, move, scroll, drag, key, type, activate, fill (value), wait (until), screenshot, Windows read, insert, pixel, find_color, save_template or find_image, or an advertised accessibility action.",
   "act_point": "Pointer location in space. Use either point or target.",
-  "act_text": "Text for type or Windows insert. Insert replaces the selection in a native edit with one background message, up to 65536 UTF-8 bytes. Use value for fill.",
+  "act_text": "Text for type or Windows insert. Insert replaces the selection with one message, up to 65536 UTF-8 bytes, then checks the expected contents when selection offsets are available. Inspect delivery. Use value for fill.",
   "act_path": "2..128 drag points in space.",
   "act_observe_after": "Return the final window tree and optionally its screenshot.",
   "computer_find": "Find live controls in the active window or one window selected by window_id, by_app or by_title. Combine target.name (exact), text (substring), role and automation_id. Each new search replaces that window's numbers. Use target.ref alone to refresh one match.",

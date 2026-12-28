@@ -11,13 +11,14 @@ import (
 type messageDesktop struct {
 	*fakeDesktop
 	dispatched int
+	verify     func() error
 }
 
-func (b *messageDesktop) PrepareBackground(_ context.Context, w desktop.Window, e *desktop.Element, op string, in desktop.Input) (func() error, error) {
+func (b *messageDesktop) PrepareBackground(_ context.Context, w desktop.Window, e *desktop.Element, op string, in desktop.Input) (*desktop.BackgroundDispatch, error) {
 	if w.Active || (e != nil) != (op == "key" || op == "type" || op == "insert") {
 		return nil, errors.New("wrong target")
 	}
-	return func() error { b.dispatched++; b.input = in; return b.inputErr }, nil
+	return &desktop.BackgroundDispatch{Send: func() error { b.dispatched++; b.input = in; return b.inputErr }, Verify: b.verify}, nil
 }
 
 func TestBackgroundPointerOptions(t *testing.T) {
@@ -40,6 +41,26 @@ func TestBackgroundPointerOptions(t *testing.T) {
 	}
 	if b.inputs != 0 || b.dispatched != 3 {
 		t.Fatal("unexpected physical or duplicate dispatch")
+	}
+}
+
+func TestInsertVerificationReceipts(t *testing.T) {
+	s, f := setup()
+	f.windows[0].Active = false
+	b := &messageDesktop{fakeDesktop: f}
+	s.backend = b
+	step := Step{Action: "insert", WindowSelector: WindowSelector{WindowID: "w1"}, Target: Target{Name: "Save"}, Text: "new"}
+	b.verify = func() error { return nil }
+	r := act(t.Context(), s, ActArgs{Step: step})
+	if r.err != nil || r.value.(batchResult).Steps[0].Delivery != "delivered_verified" {
+		t.Fatal(r)
+	}
+	b.verify = func() error { return desktop.Fail("action_unverified", "changed") }
+	r = run(t.Context(), s, RunArgs{Steps: []Step{step, step}})
+	requireCode(t, r, "action_unverified")
+	out := r.value.(batchResult)
+	if b.dispatched != 2 || out.Steps[0].Delivery != "delivered_unverified" || out.Steps[1].Status != "not_run" {
+		t.Fatal(out)
 	}
 }
 func TestBackgroundMessages(t *testing.T) {
