@@ -21,7 +21,7 @@
   "computer_act": "直接执行一步操作，无需快照。可用活动窗口、窗口条件或 target.ref。steps[0] 返回执行方式、窗口 ID 和派发状态。非活动窗口物理输入前先 activate。",
   "ambiguous_target": "可能匹配多个控件，请缩小范围或使用 ref。",
   "target_not_found": "未找到匹配控件。",
-  "mode": "auto、semantic、physical 或 Windows background。自动模式下普通控件点击优先 invoke，指定控件的键盘操作使用后台消息，坐标默认使用物理输入。",
+  "mode": "auto、semantic、physical 或 Windows background。普通点击和 fill 优先使用控件提供的动作。Windows 指定控件的键盘操作和适用的非活动窗口指针操作使用后台消息。检查 steps[].mode 和 method。",
   "space": "window（默认）、normalized [0,1)、窗口内的 screen 坐标，或该窗口最近截图的 image 坐标。跨窗口、跨屏物理操作使用 desktop，不传窗口条件。",
   "act_action": "click、move、scroll、drag、key、type、activate、fill（配合 value）、wait（配合 until）、screenshot、read（Windows）或控件支持的无障碍动作。",
   "act_point": "使用 space 指定坐标空间。point 和 target 二选一。",

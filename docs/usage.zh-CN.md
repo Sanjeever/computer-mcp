@@ -110,7 +110,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 使用 `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` 或 `{"action":"fill","target":{"ref":2},"value":"Ada"}`，无需快照 ID。实时查询须唯一匹配。窗口选择条件与 `computer_find` 相同，ref 自带窗口。结果的 `steps[0]` 包含窗口 ID、执行方式和派发状态。加上 `observe_after:{"screenshot":true}` 返回新控件树和 JPEG。
 
-- `auto` 在普通点击支持 invoke 时选择语义操作，其他指针操作使用物理输入。指定控件的 key 或 type 使用 Windows 后台消息，省略控件时向当前焦点发送物理输入。可指定 `semantic`、`physical` 或 Windows `background`，不会重试。用 `activate` 显式切换焦点。
+- 普通控件点击时，`auto` 优先使用控件提供的 `invoke`、`legacy_invoke`，对已知二态复选框可切换状态。`fill` 使用 `set_value` 或控件提供的 `legacy_set_value`。可从 `steps[].method` 查看实际语义动作。要设置确定状态，请显式使用 `check` 或 `uncheck`。
+- Windows 指定控件的 key/type 使用后台消息。对非活动窗口，点击、移动、滚动和拖动可自动使用后台消息。组合按键、screen 和桌面坐标、建议前台操作的框架不走自动后台指针路径。屏幕捕获图片不能用于后台坐标。可显式指定 `physical`、`semantic` 或 Windows `background`，不会重试。未指定控件的键盘输入要求活动窗口。
 - 支持控件列出的动作、代表 set_value 的 `fill`，以及 click、move、scroll、drag、key、type。坐标操作用 `point` 代替 target，拖动使用 `path`。space 默认相对窗口，`normalized` 每轴取 [0,1)，`screen` 使用所选窗口内的桌面坐标。`image` 使用该窗口最近的截图。保留最近八个窗口的坐标变换，输入和控件搜索后仍可用。窗口捕获随移动重新定位。窗口缩放或屏幕捕获目标移动后请刷新。
 - 跨窗口物理输入用 `space:"desktop"`，不要指定窗口或组合按键。每个点须落在显示器内，支持负坐标。下一步未指定窗口时使用活动窗口。
 

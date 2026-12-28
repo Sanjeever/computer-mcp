@@ -40,6 +40,66 @@ func TestActSelectsOneRoute(t *testing.T) {
 	}
 }
 
+func TestLiveBackgroundRoutes(t *testing.T) {
+	for _, op := range []string{"legacy_invoke", "legacy_set_value", "check", "uncheck"} {
+		t.Run(op, func(t *testing.T) {
+			s, b, _ := setupAction(t, op)
+			step := Step{WindowSelector: WindowSelector{WindowID: "w1"}, Action: "click", Target: Target{Name: "Save"}}
+			switch op {
+			case "legacy_set_value":
+				value := "new"
+				step.Action, step.Value = "fill", &value
+			case "check", "uncheck":
+				b.nodes[0].ControlType = "check_box"
+			}
+			r := act(t.Context(), s, ActArgs{Step: step})
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			got := r.value.(batchResult).Steps[0]
+			if got.Mode != "semantic" || got.Method != op || b.inputs != 0 || b.dispatches != 1 {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+func TestAutoInactivePointerUsesMessagesOnce(t *testing.T) {
+	s, f := setup()
+	f.windows[0].Active = false
+	f.windows[0].ClassName = "WindowsForms10.Window.8.app"
+	b := &messageDesktop{fakeDesktop: f}
+	s.backend = b
+	step := Step{WindowSelector: WindowSelector{WindowID: "w1"}, Action: "click", Point: &desktop.Point{X: 15, Y: 40}}
+	for _, op := range []string{"click", "move", "scroll", "drag"} {
+		a := step
+		a.Action = op
+		if op == "scroll" {
+			a.DY = 1
+		}
+		if op == "drag" {
+			a.Path = []desktop.Point{*a.Point, {X: 45, Y: 80}}
+			a.Point = nil
+		}
+		r := act(t.Context(), s, ActArgs{Step: a})
+		if r.err != nil || r.value.(batchResult).Steps[0].Mode != "background" {
+			t.Fatal(op, r)
+		}
+	}
+	f.inputErr = errors.New("unknown delivery")
+	if r := act(t.Context(), s, ActArgs{Step: step}); r.err == nil || r.value.(batchResult).Steps[0].Delivery != "unknown" {
+		t.Fatal(r)
+	}
+	f.windows[0].ClassName = "Chrome_WidgetWin_1"
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "not_active")
+	f.windows[0].ClassName = "#32770"
+	step.Mode = "physical"
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "not_active")
+	if b.dispatched != 5 || b.inputs != 0 {
+		t.Fatalf("messages=%d physical=%d", b.dispatched, b.inputs)
+	}
+}
+
 func TestActPointsAndDrag(t *testing.T) {
 	s, b := setup()
 	a := ActArgs{Step: Step{Action: "click", Point: &desktop.Point{X: 0.5, Y: 0.5}, Space: "normalized"}}

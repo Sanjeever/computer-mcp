@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Actual accessibility operation selected for a live step.
+	Method           string `json:"method,omitempty"`
 	image            []byte
 	ImageWidth       int         `json:"image_width,omitempty"`
 	ImageHeight      int         `json:"image_height,omitempty"`

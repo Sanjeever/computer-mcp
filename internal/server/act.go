@@ -196,15 +196,57 @@ func (a Step) locate(ctx context.Context, s *state) (desktop.Window, *desktop.El
 	return r.Window, &r.Matches[0].Element, nil
 }
 
-func (a Step) route(e *desktop.Element) string {
+// Choose a single advertised operation before dispatch. A failed or uncertain
+// invocation must never turn into a second click through another input path.
+func (a Step) semanticAction(e *desktop.Element) string {
+	if e == nil {
+		return ""
+	}
+	if a.Action == "fill" {
+		if !slices.Contains(e.AvailableActions, "set_value") && slices.Contains(e.AvailableActions, "legacy_set_value") {
+			return "legacy_set_value"
+		}
+		return "set_value"
+	}
+	if !a.canInvoke() {
+		return ""
+	}
+	for _, op := range []string{"invoke", "legacy_invoke"} {
+		if slices.Contains(e.AvailableActions, op) {
+			return op
+		}
+	}
+	if e.ControlType == "check_box" && e.Checked != nil {
+		op := "check"
+		if *e.Checked {
+			op = "uncheck"
+		}
+		if slices.Contains(e.AvailableActions, op) {
+			return op
+		}
+	}
+	return ""
+}
+
+func (a Step) route(s *state, w desktop.Window, e *desktop.Element, semantic string) string {
 	if a.Mode != "" && a.Mode != "auto" {
 		return a.Mode
 	}
-	if a.canInvoke() && slices.Contains(e.AvailableActions, "invoke") {
+	if semantic != "" {
 		return "semantic"
 	}
 	switch a.Action {
 	case "click", "move", "scroll", "drag":
+		if _, ok := s.backend.(desktop.BackgroundBackend); ok && !w.Active && !w.MouseActive && !a.desktopPoint() && len(a.HoldKeys) == 0 && a.Space != "screen" {
+			framework := ""
+			if e != nil {
+				framework = e.Framework
+			}
+			_, preferred := pointerStrategy(w.ClassName, framework)
+			if preferred != "foreground" {
+				return "background"
+			}
+		}
 		return "physical"
 	case "key", "type":
 		if e != nil {
@@ -252,7 +294,8 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		}
 		return r.err
 	}
-	receipt.Mode = a.route(e)
+	semantic := a.semanticAction(e)
+	receipt.Mode = a.route(s, w, e, semantic)
 	publish := func(r actionResult) {
 		receipt.Delivery = r.Delivery
 		receipt.AlreadySatisfied = r.AlreadySatisfied
@@ -263,7 +306,11 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 	}
 	switch receipt.Mode {
 	case "semantic":
-		op := ActionArgs{Action: a.controlOp(), ElementID: e.ID, SnapshotID: s.snapshot.ID, Value: a.Value}
+		if semantic == "" {
+			semantic = a.controlOp()
+		}
+		receipt.Method = semantic
+		op := ActionArgs{Action: semantic, ElementID: e.ID, SnapshotID: s.snapshot.ID, Value: a.Value}
 		r := runAction(ctx, s, op, s.snapshot, publish)
 		if v, ok := r.value.(actionResult); ok {
 			publish(v)
