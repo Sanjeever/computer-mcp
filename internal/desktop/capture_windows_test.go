@@ -63,6 +63,14 @@ func TestNativeWindowsCapture(t *testing.T) {
 				var err error
 				if mode == "window" {
 					capture, err = b.CaptureWindow(context.Background(), fixture.Window, region, width)
+					if err == nil && width == 1440 {
+						err = b.(WindowSampler).InspectWindow(t.Context(), fixture.Window, region, 0, func(img *image.RGBA) {
+							if img.Rect.Dx() != int(region.Width) || img.Rect.Dy() != int(region.Height) {
+								t.Fatalf("native crop: %v", img.Rect)
+							}
+							checkWindowsPixels(t, img, region, img.Rect.Dx(), value != "")
+						})
+					}
 				} else {
 					capture, err = b.Capture(context.Background(), region, width)
 				}
@@ -86,6 +94,11 @@ func checkWindowsCapture(t *testing.T, capture Capture, region Rect, width int, 
 	if capture.Width != wantWidth || capture.Height != wantHeight || img.Bounds().Dx() != wantWidth || img.Bounds().Dy() != wantHeight {
 		t.Fatalf("capture dimensions: %dx%d, JPEG %v; want %dx%d", capture.Width, capture.Height, img.Bounds(), wantWidth, wantHeight)
 	}
+	checkWindowsPixels(t, img, region, wantWidth, hasText)
+}
+
+func checkWindowsPixels(t *testing.T, img image.Image, region Rect, wantWidth int, hasText bool) {
+	t.Helper()
 	scale := float64(wantWidth) / region.Width
 	dark := 0
 	// Sample within the editor, beyond its border and caret.

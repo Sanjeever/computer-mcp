@@ -215,7 +215,8 @@ type ScreenSampler interface {
 }
 
 // WindowSampler lends uncompressed window pixels for the duration of visit.
-// Never retain the image or its backing storage after the callback.
+// Width zero keeps native resolution. Never retain the image or its backing
+// storage after the callback.
 type WindowSampler interface {
 	InspectWindow(context.Context, Window, Rect, int, func(*image.RGBA)) error
 }

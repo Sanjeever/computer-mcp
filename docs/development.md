@@ -57,6 +57,8 @@ Windows follow-up checks the foreground GUI thread's menu state for native menus
 
 ## Verification
 
+Run `go test ./internal/desktop ./internal/server -run '^$' -bench 'BenchmarkWindowPixels|BenchmarkVisualCompare' -benchmem -cpu=1` on Windows for synthetic 1080p conversion and frame comparison. These timings exclude PrintWindow and MCP transport. The default hidden Edit and RichEdit tests exercise native selection replacement without showing a window. Interactive capture checks remain opt-in.
+
 The launcher smoke test checks the eight default tools. Snapshot-based native fixtures explicitly request `--tools all`. Test both profiles when changing registration or moving an operation between tools.
 
 The Windows form benchmark compares four individual actions with one batch. For a live agent run, set `COMPUTER_MCP_NATIVE_TEST=1` and `COMPUTER_MCP_AGENT_FORM=1` in a separate test process on an idle desktop. Run `go test -count=1 -v ./internal/desktop -run ^TestNativeWindowsAgentForm$`. From a separate session that leaves the foreground untouched, give the agent the printed window ID and the task “Use Computer MCP to enter fixture, select China, check the box and submit once in that background window.” The fixture verifies the fields and selection notification at submit time and fails on focus loss or a three-minute timeout. Use fresh runs for each comparison.

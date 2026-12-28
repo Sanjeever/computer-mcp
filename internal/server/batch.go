@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Native RGB sample or matching pixel information.
+	Pixels *pixelResult `json:"pixels,omitempty"`
 	// Actual accessibility operation selected for a live step.
 	Method           string `json:"method,omitempty"`
 	image            []byte

@@ -1024,7 +1024,7 @@ func (b *winBackend) InspectWindow(ctx context.Context, target Window, region Re
 func windowPixels(pixels []byte, wid int, crop image.Rectangle, width int) *image.RGBA {
 	start := (crop.Min.Y*wid + crop.Min.X) * 4
 	src := &image.RGBA{Pix: pixels[start:], Stride: wid * 4, Rect: image.Rect(0, 0, crop.Dx(), crop.Dy())}
-	if crop.Dx() > width || crop.Dy() > 2560 {
+	if width > 0 && (crop.Dx() > width || crop.Dy() > 2560) {
 		src = scaleCapture(src, width, 2560)
 	}
 	for y := range src.Rect.Dy() {

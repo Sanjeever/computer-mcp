@@ -89,6 +89,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+Windows 可用 `{"action":"pixel","point":{"x":45,"y":90}}` 读取窗口原始像素，支持窗口相对、归一化、屏幕和窗口图片坐标。`{"action":"find_color","color":"#FF790A","tolerance":2}` 统计匹配数。`{"action":"wait","until":"color","color":"#FF790A","region":{"x":100,"y":150,"width":32,"height":20}}` 等待颜色出现。可选搜索区域使用窗口内的整数桌面像素。容差为各通道允许的最大差值，范围 0 到 255，默认 0。`steps[].pixels` 返回 `count` 及按行扫描时首个匹配点的实际颜色 `color` 和桌面坐标 `point`。这些操作读取 JPEG 压缩前的窗口捕获像素，应用返回空白帧或旧帧时结果可能有误。
+
 Windows Unicode Edit 和 RichEdit 控件可用 `{"action":"insert","target":{"role":"edit","name":"Notes"},"text":"First\nSecond"}`。它用一条可撤销的后台消息替换选区或在插入点写入，不改剪贴板。可编辑组合框和数值框要求唯一可写编辑子控件。请求最多支持 65536 个 UTF-8 字节，控件自身可能限制长度或拒绝修改。返回 `delivered_unverified` 时可用 `read` 核实。替换整个值用 `fill`，逐字符发送用 `type`。
 
 滚动到初始窗口可视区域出现指定控件，可用 `{"steps":[{"action":"scroll","point":{"x":200,"y":200},"delta_y":-3}],"repeat":{"max":8,"until":{"name":"Advanced"}}}`。首次执行前及每轮结束后检查条件，首次命中则无需输入。每轮从初始窗口开始，按执行顺序返回步骤。截断且未命中时返回 `incomplete_search`，达到上限时返回 `repeat_limit` 和已完成的回执。所有轮次共用 32 步、三个截图检查点和 15 秒预算。

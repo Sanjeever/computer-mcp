@@ -47,6 +47,10 @@ type Step struct {
 	Until string `json:"until,omitempty"`
 	// Desktop-coordinate crop for visual waits and checkpoints.
 	Region *desktop.Rect `json:"region,omitempty"`
+	// Requested RGB color for native window searches.
+	Color string `json:"color,omitempty"`
+	// Inclusive per-channel variation allowed in a color match.
+	Tolerance int `json:"tolerance,omitempty"`
 	// Per-condition time budget.
 	Timeout int `json:"timeout_ms,omitempty"`
 }
@@ -81,7 +85,15 @@ func (a Step) validate() error {
 	if a.Action != "wait" && (a.Until != "" || a.Timeout != 0) {
 		return bad("until and timeout_ms require wait")
 	}
-	if a.Region != nil && (!a.Region.Valid() || a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed") {
+	colorQuery := a.Action == "find_color" || a.Until == "color"
+	if colorQuery {
+		if _, err := a.colorRange(); err != nil {
+			return err
+		}
+	} else if a.Color != "" || a.Tolerance != 0 {
+		return bad("color and tolerance require find_color or a color wait")
+	}
+	if a.Region != nil && (!a.Region.Valid() || a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed" && !colorQuery) {
 		return bad("region requires a screenshot or visual wait")
 	}
 	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
@@ -93,7 +105,11 @@ func (a Step) validate() error {
 		return bad("arguments do not apply to " + a.Action)
 	}
 	switch a.Action {
-	case "read", "wait", "screenshot":
+	case "pixel":
+		if a.Point == nil || has || a.Mode != "" || a.Value != nil || !slices.Contains([]string{"", "window", "normalized", "screen", "image"}, a.Space) {
+			return bad("pixel requires one window, screen, normalized or image point")
+		}
+	case "read", "wait", "screenshot", "find_color":
 		if a.Point != nil || a.Mode != "" || a.Value != nil {
 			return bad("unexpected observation arguments")
 		}
@@ -101,7 +117,7 @@ func (a Step) validate() error {
 			return a.validateWait()
 		}
 		if has != (a.Action == "read") {
-			return bad("read requires a target; screenshot takes a window")
+			return bad("read requires a target; screenshot and find_color take a window")
 		}
 	case "click", "move", "scroll", "drag":
 		if a.Action == "drag" {
@@ -280,6 +296,9 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return err
 	}
 	receipt.WindowID = w.ID
+	if a.Action == "pixel" || a.Action == "find_color" {
+		return a.inspectColor(ctx, s, w, receipt)
+	}
 	if a.OCRText != "" {
 		point, err := locateOCR(ctx, s, w, a.OCRText)
 		if err != nil {
@@ -427,20 +446,8 @@ func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *deskto
 				}
 			}
 			return p, desktop.Fail("invalid_argument", "point outside active displays")
-		case "image":
-			return s.images.point(w, p, physical)
-		case "normalized":
-			p.X *= w.Bounds.Width
-			p.Y *= w.Bounds.Height
-			fallthrough
-		case "", "window":
-			p.X += w.Bounds.X
-			p.Y += w.Bounds.Y
 		}
-		if !w.Bounds.Contains(p) {
-			return p, desktop.Fail("invalid_argument", "point outside window")
-		}
-		return p, nil
+		return a.windowPoint(s, w, p, physical)
 	}
 	var err error
 	switch {
