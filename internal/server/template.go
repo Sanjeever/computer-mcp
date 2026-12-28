@@ -62,7 +62,7 @@ func (a Step) validateTemplate() error {
 		if a.Until != "image" {
 			return desktop.Fail("invalid_argument", "template wait requires until=image")
 		}
-	case "click", "move", "scroll":
+	case "click", "move", "scroll", "point":
 		if a.Mode == "semantic" || a.Mode == "background" && a.CaptureEngine == "dxgi" {
 			return desktop.Fail("invalid_argument", "invalid route for image input")
 		}

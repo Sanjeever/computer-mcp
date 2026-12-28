@@ -91,7 +91,7 @@ func (a Step) validate() error {
 		if err := a.validateTemplate(); err != nil {
 			return err
 		}
-		if a.Action == "click" || a.Action == "move" || a.Action == "scroll" {
+		if a.Action == "click" || a.Action == "move" || a.Action == "scroll" || a.Action == "point" {
 			has = true
 		}
 	}
@@ -102,7 +102,7 @@ func (a Step) validate() error {
 		}
 	}
 	if a.OCRText != "" {
-		if has || a.Point != nil || a.Mode == "semantic" || len(a.OCRText) > 1024 || !slices.Contains([]string{"click", "move", "scroll"}, a.Action) {
+		if has || a.Point != nil || a.Mode == "semantic" || len(a.OCRText) > 1024 || !slices.Contains([]string{"click", "move", "scroll", "point"}, a.Action) {
 			return bad("ocr_text requires a pointer action without point or target")
 		}
 		has = true
@@ -121,7 +121,7 @@ func (a Step) validate() error {
 	if a.Region != nil && (!a.Region.Valid() || !template && a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed" && !colorQuery) {
 		return bad("region requires a screenshot or visual wait")
 	}
-	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
+	if a.Action != "drag" && (a.Path != nil || a.Action != "point" && a.Duration != 0) ||
 		a.Action != "click" && (a.Button != "" || a.Count != 0) ||
 		a.Action != "scroll" && (a.DX != 0 || a.DY != 0) ||
 		a.Action != "type" && a.Action != "insert" && a.Text != "" || a.Action != "key" && a.Keys != nil ||
@@ -144,7 +144,10 @@ func (a Step) validate() error {
 		if has != (a.Action == "read") {
 			return bad("read requires a target; screenshot and find_color take a window")
 		}
-	case "click", "move", "scroll", "drag":
+	case "click", "move", "scroll", "drag", "point":
+		if a.Action == "point" && (a.Mode != "" || a.Duration != 0 && (a.Duration < 100 || a.Duration > 3000)) {
+			return bad("point takes no mode and accepts duration_ms from 100 to 3000")
+		}
 		if a.Action == "drag" {
 			if a.Point != nil || has {
 				return bad("drag requires only a path")
@@ -393,6 +396,22 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		}
 		return r.err
 	}
+	if a.Action == "point" {
+		guide, ok := s.backend.(desktop.PointerGuide)
+		if !ok {
+			return desktop.Fail("unsupported_operation", "Windows pointer guide")
+		}
+		var in desktop.Input
+		if err := a.pointer(ctx, s, w, e, &in, "physical"); err != nil {
+			return err
+		}
+		if a.Duration == 0 {
+			a.Duration = 1000
+		}
+		receipt.Mode = "guide"
+		desktop.ReportStage(ctx, "pointer_guide")
+		return guide.ShowPointer(ctx, in.Point, time.Duration(a.Duration)*time.Millisecond)
+	}
 	if a.Action == "read" {
 		r := readSnapshotText(ctx, s, s.snapshot, ReadArgs{ElementID: e.ID})
 		if r.err == nil {
@@ -483,7 +502,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 
 func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *desktop.Element, in *desktop.Input, mode string) error {
 	physical := mode == "physical"
-	if !a.desktopPoint() && physical && !w.Active && (!w.MouseActive || len(a.HoldKeys) > 0) {
+	if a.Action != "point" && !a.desktopPoint() && physical && !w.Active && (!w.MouseActive || len(a.HoldKeys) > 0) {
 		return desktop.Fail("not_active", w.ID)
 	}
 	if w.BlockedBy != "" {

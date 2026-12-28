@@ -32,6 +32,11 @@ type PointerObserver interface {
 	PointerState() (PointerState, error)
 }
 
+type PointerGuide interface {
+	// Display a temporary nonactivating pointer without moving the mouse.
+	ShowPointer(context.Context, Point, time.Duration) error
+}
+
 func (r Rect) Valid() bool {
 	return finite(r.X) && finite(r.Y) && finite(r.Width) && finite(r.Height) && r.Width > 0 && r.Height > 0 && r.Width <= 32768 && r.Height <= 32768
 }

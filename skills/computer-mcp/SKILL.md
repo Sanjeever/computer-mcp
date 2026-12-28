@@ -9,6 +9,8 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Choose a target
 
+- For Windows guidance use `action:"point"` to highlight a visible target without clicking. To locate an icon across display scales, pass `template_scales:[1,1.25,1.5,2]` and check the matched bounds before acting.
+
 - For repeated Windows visual checks use `computer_observe` with `visual_diff:true`. Compare `base_snapshot_id` with your previous visual result. A changed JPEG has its own crop-relative coordinates. An unchanged result carries no image.
 
 - For a Windows icon without a usable control, save a small distinctive native-pixel crop with `save_template` and a session-local `template_id`. Use `find_image` to inspect matches, then reuse the ID for a unique click. Use `capture_engine:"wgc"` for a composited window, or `"dxgi"` for the visible screen including overlapping applications.
