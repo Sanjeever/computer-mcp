@@ -89,6 +89,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+Windows 可用 `computer_observe({"desktop":true,"capture_engine":"dxgi"})` 启用 DXGI 桌面复制。窗口观察需同时设置 `screenshot:true` 和 `capture_mode:"screen"`。`screenshot` 步骤和 `changed`、`stable` 等待指定 `capture_engine:"dxgi"` 时同样采样**屏幕可见内容**，包括遮挡窗口。区域须位于单个未旋转的显示器内并使用整数像素。等待结束前复用同一捕获会话。驱动缺失、输出不支持或会话失效时返回错误。省略引擎时沿用默认捕获路径。
+
 Windows 可用 `{"action":"pixel","point":{"x":45,"y":90}}` 读取窗口原始像素，支持窗口相对、归一化、屏幕和窗口图片坐标。`{"action":"find_color","color":"#FF790A","tolerance":2}` 统计匹配数。`{"action":"wait","until":"color","color":"#FF790A","region":{"x":100,"y":150,"width":32,"height":20}}` 等待颜色出现。可选搜索区域使用窗口内的整数桌面像素。容差为各通道允许的最大差值，范围 0 到 255，默认 0。`steps[].pixels` 返回 `count` 及按行扫描时首个匹配点的实际颜色 `color` 和桌面坐标 `point`。这些操作读取 JPEG 压缩前的窗口捕获像素，应用返回空白帧或旧帧时结果可能有误。
 
 Windows Unicode Edit 和 RichEdit 控件可用 `{"action":"insert","target":{"role":"edit","name":"Notes"},"text":"First\nSecond"}`。它用一条可撤销的后台消息替换选区或在插入点写入，不改剪贴板。可编辑组合框和数值框要求唯一可写编辑子控件。请求最多支持 65536 个 UTF-8 字节，控件自身可能限制长度或拒绝修改。返回 `delivered_unverified` 时可用 `read` 核实。替换整个值用 `fill`，逐字符发送用 `type`。

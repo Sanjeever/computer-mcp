@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"time"
@@ -94,13 +95,20 @@ func (a Step) validateWait() error {
 	return desktop.Fail("invalid_argument", "invalid wait condition or target")
 }
 
-func (a Step) waitFor(ctx context.Context, s *state, result *batchStepResult) error {
+func (a Step) waitFor(ctx context.Context, s *state, result *batchStepResult) (err error) {
 	if a.Timeout == 0 {
 		a.Timeout = 5000
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Millisecond)
 	defer cancel()
 	var frame visualWatch
+	defer func() {
+		if frame.stream != nil {
+			if closeErr := frame.stream.Close(); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			}
+		}
+	}()
 	for {
 		desktop.ReportStage(ctx, "wait_"+a.Until)
 		matched, err := a.poll(waitCtx, s, result, &frame)
@@ -169,6 +177,17 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 				return false, desktop.Fail("invalid_argument", "wait region outside window")
 			}
 		}
+		if a.CaptureEngine != "" {
+			if frame.stream == nil {
+				frame.stream, err = openFrames(ctx, s.backend, a.CaptureEngine, &w, region, 640)
+				if err != nil {
+					return false, err
+				}
+				frame.windowBounds = w.Bounds
+			} else if frame.windowBounds != w.Bounds {
+				return false, desktop.Fail("stale_target", "window moved during capture")
+			}
+		}
 		return frame.poll(ctx, s.backend, w, region, a.Until)
 	default:
 		r, err := search(ctx, s, FindArgs{WindowSelector: a.WindowSelector, Target: a.Target})
@@ -188,6 +207,10 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 }
 
 type visualWatch struct {
+	// Request-scoped GPU capture, released at the end of the wait.
+	stream desktop.FrameStream
+	// Window geometry used to choose the crop for this stream.
+	windowBounds desktop.Rect
 	// Owned, tightly packed baseline. Native buffers expire on return.
 	data []byte
 	// Dimensions distinguish equal byte counts after a resize.
@@ -199,7 +222,13 @@ type visualWatch struct {
 func (v *visualWatch) poll(ctx context.Context, b desktop.Backend, w desktop.Window, region desktop.Rect, until string) (bool, error) {
 	first := v.data == nil
 	changed := false
-	if sampler, ok := b.(desktop.WindowSampler); ok {
+	if v.stream != nil {
+		img, err := v.stream.Next(ctx)
+		if err != nil {
+			return false, err
+		}
+		changed = v.compare(img)
+	} else if sampler, ok := b.(desktop.WindowSampler); ok {
 		err := sampler.InspectWindow(ctx, w, region, 640, func(frame *image.RGBA) {
 			changed = v.compare(frame)
 		})

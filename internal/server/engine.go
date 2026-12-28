@@ -22,6 +22,8 @@ import (
 const snapshotLifetime = 60 * time.Second
 
 type Snapshot struct {
+	// Explicit native capture engine used for this image.
+	CaptureEngine       string                   `json:"capture_engine,omitempty"`
 	Popups              []popupSummary           `json:"popups,omitempty"`
 	PopupsTruncated     bool                     `json:"popups_truncated,omitempty"`
 	RecommendedWindowID string                   `json:"recommended_window_id,omitempty"`
@@ -338,6 +340,8 @@ type WindowArgs struct {
 	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
+	// Opt-in native capture engine.
+	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Magnification for small screenshot regions.
 	Scale           int           `json:"scale,omitempty"`
 	InteractiveOnly bool          `json:"interactive_only,omitempty"`
@@ -576,6 +580,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	if a.CaptureMode != "" && a.CaptureMode != "window" && a.CaptureMode != "screen" {
 		return invalid("capture_mode: window or screen")
 	}
+	if a.CaptureEngine != "" && (a.CaptureEngine != "dxgi" || !a.Desktop && (a.CaptureMode != "screen" || !a.Screenshot)) {
+		return invalid("dxgi requires desktop=true or a screen screenshot")
+	}
 	if a.Desktop && a.CaptureMode == "window" {
 		return invalid("desktop mode requires screen capture")
 	}
@@ -660,7 +667,12 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 			return invalid("region is outside active displays")
 		}
 		desktop.ReportStage(ctx, "capture")
-		capture, err := s.backend.Capture(ctx, region, a.MaxWidth)
+		var capture desktop.Capture
+		if a.CaptureEngine != "" {
+			capture, region, err = captureFrame(ctx, s.backend, a.CaptureEngine, nil, region, a.MaxWidth)
+		} else {
+			capture, err = s.backend.Capture(ctx, region, a.MaxWidth)
+		}
 		if err == nil && a.Scale > 1 {
 			capture, err = magnify(capture, a.Scale)
 		}
@@ -675,6 +687,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 			return response{err: err}
 		}
 		snap := &Snapshot{ID: hex.EncodeToString(token), Displays: slices.Clone(status.Displays), Elements: []desktop.Element{}, Region: region, ImageWidth: capture.Width, ImageHeight: capture.Height, CaptureMode: "screen", maxWidth: a.MaxWidth}
+		snap.CaptureEngine = a.CaptureEngine
 		if a.OCR {
 			if err := recognize(ctx, s.backend, snap, capture, a.MaxElements); err != nil {
 				return response{err: err}
@@ -780,7 +793,10 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if a.CaptureMode == "" {
 			a.CaptureMode = "window"
 		}
-		if a.CaptureMode == "window" {
+		if a.CaptureEngine != "" {
+			capture, snap.Region, err = captureFrame(ctx, s.backend, a.CaptureEngine, &w, region, a.MaxWidth)
+			snap.CaptureEngine = a.CaptureEngine
+		} else if a.CaptureMode == "window" {
 			capture, err = s.backend.CaptureWindow(ctx, w, region, a.MaxWidth)
 		} else {
 			capture, err = s.backend.Capture(ctx, region, a.MaxWidth)

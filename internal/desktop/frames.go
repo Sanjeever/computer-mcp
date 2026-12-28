@@ -1,0 +1,28 @@
+package desktop
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/jpeg"
+)
+
+// A FrameStream is scoped to one observation or wait. A quiet source may
+// supply its last complete frame again. All calls stay on the desktop worker.
+type FrameStream interface {
+	Region() Rect
+	Next(context.Context) (*image.RGBA, error)
+	Close() error
+}
+
+type DisplayCapture interface {
+	OpenDisplay(context.Context, Rect, int) (FrameStream, error)
+}
+
+func EncodeFrame(img image.Image) (Capture, error) {
+	var output bytes.Buffer
+	if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: 80}); err != nil {
+		return Capture{}, err
+	}
+	return Capture{Data: output.Bytes(), Width: img.Bounds().Dx(), Height: img.Bounds().Dy()}, nil
+}

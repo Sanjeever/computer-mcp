@@ -1,0 +1,63 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"image"
+	"testing"
+
+	"github.com/Sanjeever/computer-mcp/internal/desktop"
+)
+
+type fixtureStream struct {
+	rect           desktop.Rect
+	frames, closes int
+	err            error
+}
+
+func (f *fixtureStream) Region() desktop.Rect { return f.rect }
+func (f *fixtureStream) Close() error         { f.closes++; return nil }
+func (f *fixtureStream) Next(ctx context.Context) (*image.RGBA, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	f.frames++
+	img := image.NewRGBA(image.Rect(0, 0, 80, 60))
+	img.Pix[0] = byte(f.frames)
+	return img, ctx.Err()
+}
+
+type frameDesktop struct {
+	*fakeDesktop
+	stream *fixtureStream
+	opens  int
+}
+
+func (f *frameDesktop) OpenDisplay(_ context.Context, r desktop.Rect, width int) (desktop.FrameStream, error) {
+	f.opens++
+	f.stream.rect = r
+	return f.stream, nil
+}
+
+func TestDisplayEngineScope(t *testing.T) {
+	s, f := setup()
+	f.displays = []desktop.Display{{ID: "d", Bounds: f.windows[0].Bounds}}
+	b := &frameDesktop{fakeDesktop: f, stream: &fixtureStream{}}
+	s.backend = b
+	args := ObserveArgs{Desktop: true, CaptureEngine: "dxgi"}
+	r := observe(t.Context(), s, args)
+	if r.err != nil || len(r.image) == 0 || s.snapshot.CaptureMode != "screen" || s.snapshot.CaptureEngine != "dxgi" || b.stream.closes != 1 {
+		t.Fatal(r.err)
+	}
+	requireCode(t, observe(t.Context(), s, ObserveArgs{Screenshot: true, CaptureEngine: "dxgi"}), "invalid_argument")
+	b.stream = &fixtureStream{}
+	step := Step{Action: "wait", Until: "changed", CaptureEngine: "dxgi", Timeout: 1000}
+	r = act(t.Context(), s, ActArgs{Step: step})
+	if r.err != nil || b.opens != 2 || b.stream.frames != 2 || b.stream.closes != 1 {
+		t.Fatal(r.err, b.opens, b.stream)
+	}
+	b.stream = &fixtureStream{err: errors.New("device removed")}
+	if r := observe(t.Context(), s, args); !errors.Is(r.err, b.stream.err) || b.stream.closes != 1 || f.captureMode != "" {
+		t.Fatal("unexpected fallback", r.err)
+	}
+}

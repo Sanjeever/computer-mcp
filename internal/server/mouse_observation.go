@@ -76,6 +76,7 @@ func captureAfterMouseInput(ctx context.Context, s *state, source *Snapshot, opt
 	a := ObserveArgs{Desktop: source.Window == nil, Screenshot: options.Screenshot}
 	var target *desktop.Window
 	if a.Desktop {
+		a.CaptureEngine = source.CaptureEngine
 		desktop.ReportStage(ctx, "display_layout")
 		if err := checkDisplayLayout(s.backend, source.Displays); err != nil {
 			return result.failed(err, nil), nil
@@ -92,6 +93,7 @@ func captureAfterMouseInput(ctx context.Context, s *state, source *Snapshot, opt
 		if a.Screenshot && w.Menu {
 			a.MaxWidth = source.maxWidth
 		} else if a.Screenshot && w.ID == source.Window.ID {
+			a.CaptureEngine = source.CaptureEngine
 			a.CaptureMode = source.CaptureMode
 			a.MaxWidth = source.maxWidth
 			a.ScreenshotOnly = source.ScreenshotOnly

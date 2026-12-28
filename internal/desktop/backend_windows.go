@@ -1,12 +1,10 @@
 package desktop
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
-	"image/jpeg"
 	"math"
 	"os"
 	"path/filepath"
@@ -750,11 +748,7 @@ func encodeCapture(source image.Image, width int) (Capture, error) {
 	if img.Bounds().Dx() > width || img.Bounds().Dy() > 2560 {
 		img = scaleCapture(source, width, 2560)
 	}
-	var output bytes.Buffer
-	if err := jpeg.Encode(&output, img, &jpeg.Options{Quality: 80}); err != nil {
-		return Capture{}, err
-	}
-	return Capture{output.Bytes(), img.Bounds().Dx(), img.Bounds().Dy()}, nil
+	return EncodeFrame(img)
 }
 func (b *winBackend) CheckPoint(target Window, p Point, _ bool) error {
 	_, err := checkWindowsPoint(&target, w.POINT{X: int32(p.X), Y: int32(p.Y)})

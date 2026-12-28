@@ -47,6 +47,8 @@ type Step struct {
 	Until string `json:"until,omitempty"`
 	// Desktop-coordinate crop for visual waits and checkpoints.
 	Region *desktop.Rect `json:"region,omitempty"`
+	// Explicit engine for visual waits and screenshot checkpoints.
+	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Requested RGB color for native window searches.
 	Color string `json:"color,omitempty"`
 	// Inclusive per-channel variation allowed in a color match.
@@ -76,6 +78,9 @@ func (a Step) validate() error {
 		return err
 	}
 	has := a.Target != (Target{})
+	if a.CaptureEngine != "" && (a.CaptureEngine != "dxgi" || a.Action != "screenshot" && a.Until != "changed" && a.Until != "stable") {
+		return bad("capture_engine requires a screenshot or changed/stable wait")
+	}
 	if a.OCRText != "" {
 		if has || a.Point != nil || a.Mode == "semantic" || len(a.OCRText) > 1024 || !slices.Contains([]string{"click", "move", "scroll"}, a.Action) {
 			return bad("ocr_text requires a pointer action without point or target")
@@ -308,7 +313,11 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		a.Space = "screen"
 	}
 	if a.Action == "screenshot" {
-		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, Region: a.Region}, &w)
+		args := ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, Region: a.Region, CaptureEngine: a.CaptureEngine}
+		if a.CaptureEngine == "dxgi" {
+			args.CaptureMode = "screen"
+		}
+		r := observeTarget(ctx, s, args, &w)
 		if r.err == nil {
 			s.images.remember(s.snapshot)
 			receipt.image = r.image
