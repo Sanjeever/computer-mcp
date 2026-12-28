@@ -18,7 +18,7 @@
   "ambiguous_target": "可能匹配多个控件，请缩小范围或使用 ref。",
   "target_not_found": "未找到匹配控件。",
   "mode": "auto、semantic、physical 或 Windows background。自动模式下普通控件点击优先 invoke，指定控件的键盘操作使用后台消息，坐标默认使用物理输入。",
-  "space": "window（默认）、normalized [0,1)、screen 或 image。点击及拖动坐标须在目标窗口内。",
+  "space": "window（默认）、normalized [0,1)、窗口内的 screen 坐标，或该窗口最近截图的 image 坐标。跨窗口、跨屏物理操作使用 desktop，不传窗口条件。",
   "act_action": "click、move、scroll、drag、key、type、activate、fill（配合 value）、wait（配合 until）、screenshot、read（Windows）或控件支持的无障碍动作。",
   "act_point": "使用 space 指定坐标空间。point 和 target 二选一。",
   "act_text": "type 插入的文本。fill 使用 value。",

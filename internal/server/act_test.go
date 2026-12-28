@@ -61,3 +61,38 @@ func TestActPointsAndDrag(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestWindowImageSurvivesOtherObservationsAndMovement(t *testing.T) {
+	s, b := setup()
+	b.windows = append(b.windows, desktop.Window{ID: "w2", Bounds: b.windows[0].Bounds})
+	crop := desktop.Rect{X: 100, Y: 150, Width: 200, Height: 100}
+	for _, a := range []ObserveArgs{{WindowID: "w1", ScreenshotOnly: true, Region: &crop}, {WindowID: "w2", Screenshot: true}, {WindowID: "w1"}} {
+		if r := observe(t.Context(), s, a); r.err != nil {
+			t.Fatal(r.err)
+		}
+	}
+	b.windows[0].Bounds.X += 30
+	a := ActArgs{Step: Step{Action: "move", Space: "image", Point: &desktop.Point{X: 250, Y: 125}}}
+	for range 2 {
+		if r := act(t.Context(), s, a); r.err != nil || b.input.Point != (desktop.Point{X: 230, Y: 200}) {
+			t.Fatal(r, b.input)
+		}
+	}
+	b.windows[0].Bounds.Width += 1
+	requireCode(t, act(t.Context(), s, a), "stale_snapshot")
+}
+
+func TestDesktopDragAcrossDisplays(t *testing.T) {
+	s, b := setup()
+	b.windows = nil
+	b.displays = []desktop.Display{{Bounds: desktop.Rect{X: -800, Width: 800, Height: 600}}, {Bounds: desktop.Rect{Width: 1200, Height: 900}}}
+	a := ActArgs{Step: Step{Action: "drag", Space: "desktop", Path: []desktop.Point{{X: -600, Y: 400}, {X: 1000, Y: 800}}}}
+	if r := act(t.Context(), s, a); r.err != nil || b.inputs != 1 || b.input.Path[0].X != -600 || b.input.Path[1].X != 1000 {
+		t.Fatal(r, b.input)
+	}
+	a.Path[0].Y = 700
+	requireCode(t, act(t.Context(), s, a), "invalid_argument")
+	if b.inputs != 1 {
+		t.Fatal("drag started outside display")
+	}
+}

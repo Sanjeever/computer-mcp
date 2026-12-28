@@ -190,5 +190,8 @@ func find(ctx context.Context, s *state, a FindArgs) response {
 		return response{value: r}
 	}
 	marked, err := annotate(original, r)
+	if err == nil {
+		s.images.remember(s.snapshot)
+	}
 	return response{value: r, image: marked, original: original, err: err}
 }

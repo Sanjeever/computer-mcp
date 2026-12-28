@@ -108,8 +108,11 @@ func (a Step) validate() error {
 		} else if has == (a.Point != nil) {
 			return bad("choose target or point")
 		}
-		if !slices.Contains([]string{"", "window", "normalized", "screen", "image"}, a.Space) {
+		if !slices.Contains([]string{"", "window", "normalized", "screen", "image", "desktop"}, a.Space) {
 			return bad("invalid coordinate space")
+		}
+		if a.Space == "desktop" && (a.WindowSelector != (WindowSelector{}) || a.Mode == "background" || len(a.HoldKeys) > 0) {
+			return bad("desktop points require physical input without a window selector or hold_keys")
 		}
 		if a.Count < 0 || a.Count > 2 || !slices.Contains([]string{"", "left", "right", "middle"}, a.Button) {
 			return bad("invalid click")
@@ -168,6 +171,9 @@ func (a Step) canInvoke() bool {
 }
 
 func (a Step) locate(ctx context.Context, s *state) (desktop.Window, *desktop.Element, error) {
+	if a.Space == "desktop" {
+		return desktop.Window{}, nil, nil
+	}
 	if a.Target == (Target{}) {
 		w, err := a.resolve(s.backend)
 		return w, nil, err
@@ -222,11 +228,12 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 			return err
 		}
 		a.Point = &point
-		a.Space = "image"
+		a.Space = "screen"
 	}
 	if a.Action == "screenshot" {
 		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true}, &w)
 		if r.err == nil {
+			s.images.remember(s.snapshot)
 			receipt.image = r.image
 			receipt.ImageWidth, receipt.ImageHeight = s.snapshot.ImageWidth, s.snapshot.ImageHeight
 		}
@@ -308,7 +315,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 
 func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *desktop.Element, in *desktop.Input, mode string) error {
 	physical := mode == "physical"
-	if physical && !w.Active && (!w.MouseActive || len(a.HoldKeys) > 0) {
+	if a.Space != "desktop" && physical && !w.Active && (!w.MouseActive || len(a.HoldKeys) > 0) {
 		return desktop.Fail("not_active", w.ID)
 	}
 	if w.BlockedBy != "" {
@@ -322,14 +329,25 @@ func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *deskto
 			in.Count = 1
 		}
 	}
+	var displays []desktop.Display
+	if a.Space == "desktop" {
+		status, err := s.backend.Status()
+		if err != nil {
+			return err
+		}
+		displays = status.Displays
+	}
 	convert := func(p desktop.Point) (desktop.Point, error) {
 		switch a.Space {
-		case "image":
-			snap := s.previous
-			if snap == nil || snap.Window == nil || snap.Window.ID != w.ID || snap.Window.Bounds != w.Bounds || snap.expired() || !physical && snap.CaptureMode != "window" {
-				return p, desktop.Fail("stale_snapshot", "observe the same window with screenshot=true")
+		case "desktop":
+			for _, d := range displays {
+				if d.Bounds.Contains(p) {
+					return p, nil
+				}
 			}
-			return imagePoint(snap, p)
+			return p, desktop.Fail("invalid_argument", "point outside active displays")
+		case "image":
+			return s.images.point(w, p, physical)
 		case "normalized":
 			p.X *= w.Bounds.Width
 			p.Y *= w.Bounds.Height
@@ -377,6 +395,9 @@ func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *deskto
 			return err
 		}
 	}
+	if a.Space == "desktop" {
+		return checkDisplayLayout(s.backend, displays)
+	}
 	if physical {
 		if a.Action == "drag" {
 			return checkDragPath(ctx, s.backend, &w, in.Path)
@@ -404,7 +425,7 @@ func executeSteps(ctx context.Context, s *state, scope WindowSelector, steps []S
 		if err := ctx.Err(); err != nil {
 			return p.interrupted(err)
 		}
-		if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 {
+		if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 && step.Space != "desktop" {
 			step.WindowSelector = scope
 		}
 		if err := step.execute(ctx, s, &p.actions[i], report); err != nil {

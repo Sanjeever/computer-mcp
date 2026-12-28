@@ -79,6 +79,7 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	images         imageHistory
 	searches       searchHistory
 	backend        desktop.Backend
 	snapshot       *Snapshot
@@ -530,7 +531,11 @@ func selectWindows(windows []desktop.Window, app, title string) []desktop.Window
 	return result
 }
 func observe(ctx context.Context, s *state, a ObserveArgs) response {
-	return observeTarget(ctx, s, a, nil)
+	r := observeTarget(ctx, s, a, nil)
+	if r.err == nil && len(r.image) > 0 {
+		s.images.remember(s.snapshot)
+	}
+	return r
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {

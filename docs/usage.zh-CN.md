@@ -96,9 +96,10 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 使用 `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` 或 `{"action":"fill","target":{"ref":2},"value":"Ada"}`，无需快照 ID。实时查询须唯一匹配。窗口选择条件与 `computer_find` 相同，ref 自带窗口。结果的 `steps[0]` 包含窗口 ID、执行方式和派发状态。加上 `observe_after:{"screenshot":true}` 返回新控件树和 JPEG。
 
 - `auto` 在普通点击支持 invoke 时选择语义操作，其他指针操作使用物理输入。指定控件的 key 或 type 使用 Windows 后台消息，省略控件时向当前焦点发送物理输入。可指定 `semantic`、`physical` 或 Windows `background`，不会重试。用 `activate` 显式切换焦点。
-- 支持控件列出的动作、代表 set_value 的 `fill`，以及 click、move、scroll、drag、key、type。坐标操作用 `point` 代替 target，拖动使用 `path`。space 默认相对窗口，`normalized` 每轴取 [0,1)，`screen` 使用桌面坐标，`image` 使用最近一次观察的图片。各点须落在所选窗口内。
+- 支持控件列出的动作、代表 set_value 的 `fill`，以及 click、move、scroll、drag、key、type。坐标操作用 `point` 代替 target，拖动使用 `path`。space 默认相对窗口，`normalized` 每轴取 [0,1)，`screen` 使用所选窗口内的桌面坐标。`image` 使用该窗口最近的截图。保留最近八个窗口的坐标变换，输入和控件搜索后仍可用。窗口捕获随移动重新定位。窗口缩放或屏幕捕获目标移动后请刷新。
+- 跨窗口物理输入用 `space:"desktop"`，不要指定窗口或组合按键。每个点须落在显示器内，支持负坐标。下一步未指定窗口时使用活动窗口。
 
-用 `computer_find({"by_app":"Notepad","target":{"name":"Save","role":"button"}})` 查找唯一窗口中的控件，省略窗口条件时使用活动窗口。可组合精确名称、角色、Windows 自动化 ID 和区分大小写的文本子串。遍历预算 `max_elements` 在名称精确匹配前生效，默认 200，最大 1000。通过 `truncated` 判断搜索是否完整。
+用 `computer_find({"by_app":"notepad.exe","target":{"name":"Save","role":"button"}})` 查找唯一窗口中的控件，省略窗口条件时使用活动窗口。可组合精确名称、角色、Windows 自动化 ID 和区分大小写的文本子串。遍历预算 `max_elements` 在名称精确匹配前生效，默认 200，最大 1000。通过 `truncated` 判断搜索是否完整。
 
 将返回的编号传给 `{"target":{"ref":1}}` 可重新定位控件，输入或观察其他窗口后仍可用。新编号搜索替换该窗口的编号，会话保留最近八个窗口。Windows 核对运行时标识，macOS 在 AX 标识变化后可按唯一名称和角色重新定位。搜索会替换旧接口的可操作快照。
 

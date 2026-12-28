@@ -37,7 +37,7 @@ func locateOCR(ctx context.Context, s *state, w desktop.Window, text string) (de
 	if current.Bounds != w.Bounds || current.PID != w.PID || current.Active != w.Active || current.BlockedBy != "" {
 		return point, desktop.Fail("stale_target", "window changed during OCR")
 	}
-	return point, nil
+	return imagePoint(s.snapshot, point)
 }
 
 func recognize(ctx context.Context, b desktop.Backend, snap *Snapshot, capture desktop.Capture, limit int) error {

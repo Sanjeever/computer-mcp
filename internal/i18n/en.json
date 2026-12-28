@@ -18,7 +18,7 @@
   "ambiguous_target": "Multiple controls may match. Narrow the query or use a ref.",
   "target_not_found": "No control matched.",
   "mode": "auto, semantic, physical or Windows background. Auto prefers invoke for plain control clicks, uses background for targeted keyboard input and physical input for points.",
-  "space": "window (default), normalized [0,1), screen or image. Point and drag coordinates must belong to the target window.",
+  "space": "window (default), normalized [0,1), screen within the target window or image from its last screenshot. Use desktop for physical points across windows and displays without a window selector.",
   "act_action": "click, move, scroll, drag, key, type, activate, fill (value), wait (until), screenshot, read (Windows) or an advertised accessibility action.",
   "act_point": "Pointer location in space. Use either point or target.",
   "act_text": "Text to insert with type. Use value for fill.",
