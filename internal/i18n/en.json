@@ -1,4 +1,9 @@
 {
+  "computer_clipboard": "Read or replace system clipboard text. Write replaces all existing formats. Use a separate key chord to paste into a focused application.",
+  "clipboard_no_text": "No plain text on the clipboard.",
+  "clipboard_too_large": "Clipboard text exceeds 1 MiB.",
+  "clipboard_action": "read or write",
+  "clipboard_text": "Required on write only. Up to 1 MiB of UTF-8 text without NUL.",
   "computer_run": "Run 1..32 live steps in order. Resolve each target when reached. A step can change windows. Use wait until dialog to follow a modal. Stops on failure with zero-based stopped_at and dispatch receipts. Request budget 15s.",
   "run_steps": "computer_act steps. Each step inherits the preceding result window. Override with window_id, by_app, by_title or target.ref. Up to three screenshot steps return JPEGs in order before the optional final image.",
   "until": "Wait for window, closed, dialog, stable, changed or a live control filter matching present, absent, enabled or focused.",

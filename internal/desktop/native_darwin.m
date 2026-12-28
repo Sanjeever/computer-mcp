@@ -535,6 +535,21 @@ static BOOL menuBelongsToWindow(AXUIElementRef item, AXUIElementRef window) {
 }
 
 static NSDictionary *dispatch(NSString *op, NSDictionary *args) {
+    if ([op isEqualToString:@"clipboard_read"]) {
+        NSString *value = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
+        if (!value)
+            return failure(@"clipboard_no_text", @"NSPasteboardTypeString");
+        if ([value lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > [args[@"limit"] unsignedIntegerValue])
+            return failure(@"clipboard_too_large", @"NSPasteboardTypeString");
+        return @{@"text" : value};
+    }
+    if ([op isEqualToString:@"clipboard_write"]) {
+        NSPasteboard *board = [NSPasteboard generalPasteboard];
+        [board clearContents];
+        if (![board setString:args[@"text"] forType:NSPasteboardTypeString])
+            return failure(@"native_error", @"NSPasteboard setString failed after clearContents");
+        return @{};
+    }
     if ([op isEqualToString:@"status"]) {
         CGDirectDisplayID ids[32];
         uint32_t count = 0;

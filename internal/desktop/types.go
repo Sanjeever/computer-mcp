@@ -175,6 +175,13 @@ type TextReader interface {
 	ReadText(context.Context, Window, Element, int) (string, string, error)
 }
 
+const MaxClipboardBytes = 1 << 20
+
+type Clipboard interface {
+	ReadClipboard() (string, error)
+	WriteClipboard(context.Context, string) error
+}
+
 type Display struct {
 	ID     string `json:"display_id"`
 	Bounds Rect   `json:"bounds"`

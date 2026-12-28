@@ -62,6 +62,8 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write","text":"Ada"}` to replace **all clipboard formats** with text. The limit is 1 MiB of UTF-8. A failed write after clearing can leave the clipboard empty. Paste separately with a key chord. The server does not restore previous contents.
+
 ### Live workflows
 
 `computer_run` accepts 1–32 steps. It checks argument shapes before starting and resolves targets at each step. The first step uses the request window or the active window. Later steps inherit the last result window. Override with a step selector or a numbered ref. For example, on a Windows app with an owned export dialog:

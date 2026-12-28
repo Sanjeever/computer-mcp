@@ -1,4 +1,9 @@
 {
+  "computer_clipboard": "读取或替换系统剪贴板文本。写入会替换现有全部格式。另用快捷键粘贴到焦点所在的应用。",
+  "clipboard_no_text": "剪贴板中没有纯文本。",
+  "clipboard_too_large": "剪贴板文本超过 1 MiB。",
+  "clipboard_action": "read 读取或 write 写入",
+  "clipboard_text": "写入时必填。UTF-8 文本不超过 1 MiB，不能包含 NUL。",
   "computer_run": "按顺序执行 1 到 32 步，每步执行时重新定位。步骤可切换窗口，用 wait 配合 until=dialog 跟随对话框。失败时停止，返回从零开始的 stopped_at 及派发状态。请求总预算 15 秒。",
   "run_steps": "按 computer_act 格式提供步骤。每步默认沿用上一步结果窗口，可用 window_id、by_app、by_title 或 target.ref 切换。最多三个 screenshot 步骤，JPEG 按步骤顺序排在可选的最终截图前。",
   "until": "窗口条件有 window、closed、dialog、stable、changed。配合实时控件条件可用 present、absent、enabled、focused。",

@@ -18,6 +18,21 @@ import (
 
 type macBackend struct{}
 
+func (*macBackend) ReadClipboard() (string, error) {
+	var result struct {
+		Text string `json:"text"`
+	}
+	err := macCall("clipboard_read", map[string]int{"limit": MaxClipboardBytes}, &result)
+	return result.Text, err
+}
+
+func (*macBackend) WriteClipboard(ctx context.Context, text string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return macCall("clipboard_write", map[string]string{"text": text}, nil)
+}
+
 func New() (Backend, error)  { return &macBackend{}, nil }
 func (b *macBackend) Close() { C.cm_close() }
 func macCall(op string, args any, out any) error {

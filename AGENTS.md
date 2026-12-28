@@ -20,7 +20,7 @@ Read [README.md](README.md) for supported systems and setup, [docs/usage.md](doc
 - Image coordinates refer to the returned image, including crop and resize. Convert centrally. Preserve negative desktop coordinates and mixed-DPI behavior.
 - Input is serialized and guarded by a per-user cross-process lock. Never retry an uncertain input operation. Cancellation cannot undo delivered input. Always release synthetic held keys/buttons.
 - Native providers can block beyond a Go context deadline. Keep the worker occupied until the native operation returns; do not start overlapping operations on timeout.
-- Do not silently fall back between accessibility actions and mouse events. Do not add clipboard, shell, browser DOM, network access, telemetry, or permission prompts to the native backend.
+- Choose the input route before dispatch and report it. Never replay an action on another route. Access the clipboard only through explicit clipboard operations. Keep shell commands, browser DOM, network access, telemetry and permission prompts out of the native backend.
 - Permission checks must not trigger consent; backend initialization is lazy. Do not inspect unrelated personal applications during automated tests. Native interaction tests must use a dedicated fixture window.
 
 ## Documentation sync
