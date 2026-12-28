@@ -17,7 +17,7 @@ type RunArgs struct {
 	// Recheck a live target before each pass and after the final pass.
 	Repeat *Repeat `json:"repeat,omitempty"`
 	// Optional observation after successful completion.
-	ObserveAfter *ActionObservation `json:"observe_after,omitempty"`
+	ObserveAfter *liveObservation `json:"observe_after,omitempty"`
 }
 
 type Repeat struct {

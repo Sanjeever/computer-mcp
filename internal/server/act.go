@@ -65,7 +65,7 @@ type Step struct {
 type ActArgs struct {
 	Step
 	// Request a fresh observation after this action.
-	ObserveAfter *ActionObservation `json:"observe_after,omitempty"`
+	ObserveAfter *liveObservation `json:"observe_after,omitempty"`
 }
 
 func (a Step) validate() error {
@@ -340,6 +340,9 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return err
 	}
 	receipt.WindowID = w.ID
+	if w.ID != "" {
+		receipt.source = &w
+	}
 	if a.CaptureEngine != "" {
 		a.CaptureEngine, err = selectCaptureEngine(s.backend, a.CaptureEngine, &w, false)
 		if err != nil {
@@ -603,6 +606,11 @@ func act(ctx context.Context, s *state, a ActArgs) response {
 }
 
 func (a RunArgs) execute(ctx context.Context, s *state) response {
+	if a.ObserveAfter != nil {
+		if err := a.ObserveAfter.validate(a.Steps[len(a.Steps)-1]); err != nil {
+			return response{err: err}
+		}
+	}
 	p := batchProgress{actions: make([]batchStepResult, 0, len(a.Steps)), observeAfter: a.ObserveAfter != nil}
 	report := func() { s.reportBatchProgress(p) }
 	initial := a.WindowSelector
@@ -668,10 +676,5 @@ func (a RunArgs) execute(ctx context.Context, s *state) response {
 	if a.ObserveAfter == nil {
 		return response{value: out}
 	}
-	r := observe(ctx, s, ObserveArgs{WindowID: scope.WindowID, Screenshot: a.ObserveAfter.Screenshot})
-	out.observationErr = r.err
-	if r.err == nil {
-		out.Observation = r.value.(*Snapshot)
-	}
-	return response{value: out, image: r.image}
+	return a.ObserveAfter.capture(ctx, s, scope.WindowID, out)
 }

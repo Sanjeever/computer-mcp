@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Window identity before dispatch, used to follow owned dialogs.
+	source *desktop.Window
 	// Coordinate arguments for this screenshot checkpoint.
 	ImageInput *imageInput `json:"image_input,omitempty"`
 	// Confirmed return to the position sampled before physical shared input.

@@ -216,11 +216,10 @@ func (s *state) visualObservation(ctx context.Context, a ObserveArgs, w *desktop
 	if err := ctx.Err(); err != nil {
 		return response{err: err}
 	}
-	s.visuals.remember(base)
 	snap.stamp()
 	s.snapshot, s.previous = snap, snap
 	if w == nil && len(data) > 0 {
 		s.desktopImage = snap
 	}
-	return response{value: snap, image: data}
+	return response{value: snap, image: data, pendingFrame: &base}
 }

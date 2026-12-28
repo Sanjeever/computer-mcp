@@ -69,11 +69,13 @@ func (s *Snapshot) stamp() {
 func (s *Snapshot) expired() bool { return !time.Now().Before(s.ExpiresAt) }
 
 type response struct {
-	original []byte
-	value    any
-	image    []byte
-	err      error
-	timing   *stageTiming
+	// A diff becomes the next baseline only after its target is verified.
+	pendingFrame *frameBase
+	original     []byte
+	value        any
+	image        []byte
+	err          error
+	timing       *stageTiming
 }
 type job struct {
 	ctx            context.Context
@@ -559,10 +561,20 @@ func selectWindows(windows []desktop.Window, app, title string) []desktop.Window
 }
 func observe(ctx context.Context, s *state, a ObserveArgs) response {
 	r := observeTarget(ctx, s, a, nil)
-	if r.err == nil && len(r.image) > 0 {
-		s.images.remember(s.snapshot)
+	if r.err == nil {
+		s.commitObservation(&r)
 	}
 	return r
+}
+
+func (s *state) commitObservation(r *response) {
+	if r.pendingFrame != nil {
+		s.visuals.remember(*r.pendingFrame)
+		r.pendingFrame = nil
+	}
+	if len(r.image) > 0 {
+		s.images.remember(s.snapshot)
+	}
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {

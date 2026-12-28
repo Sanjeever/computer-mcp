@@ -83,6 +83,20 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+Use `observe_after` on `computer_act` or `computer_run` to check a result without a separate model turn. For example, after observing a visual editor:
+
+```json
+{
+  "action": "click",
+  "window_id": "<window_id from image_input>",
+  "space": "image",
+  "point": { "x": 140, "y": 80 },
+  "observe_after": { "screenshot_only": true, "follow_popup": true }
+}
+```
+
+An empty object returns the final window tree. Use `screenshot:true` for a tree and JPEG or `screenshot_only:true` to skip traversal. On Windows, `visual_diff:true` shares the baseline with `computer_observe`. For a fixed area specify `region` in desktop coordinates and optionally `max_width`. Window screenshots support `capture_engine` on Windows. Use `follow_popup:true` without a crop after a window action to follow an active, directly owned dialog or return to its owner. An unrelated foreground window is never substituted. For slower changes wait for `dialog` explicitly. A failed follow-up returns `observation_error` alongside the original step receipts.
+
 Copy the fields of `image_input` into a pointer step, for example `{"action":"click","window_id":"…","space":"image","point":{"x":140,"y":80}}`. Use the pixel coordinates as shown, even for a resized image or a cropped patch. Desktop images use `desktop_image` without a window ID. Omitting `space` still means native coordinates relative to the selected window. Refresh after a popup opens. Checkpoint and numbered images also include this hint.
 
 For out-of-window input, `error.point_context` includes the rejected point, coordinate space and current window bounds. If a window-relative point would fit as a desktop coordinate, `if_screen_use_window_point` gives the corresponding local point for review. A rejected drag can report its zero-based `path_index`. On Windows, `target_obscured` can identify the covering root and its relationship to the target. For a same-process overlay, inspect `error.suggested_region` with `computer_observe` using `desktop:true` before deciding whether to act. The server does not redirect input.

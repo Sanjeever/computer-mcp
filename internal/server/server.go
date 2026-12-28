@@ -85,7 +85,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		schema.Properties["action"].Description = c.Text("app_action")
 		schema.Properties["wait_for"].Description = c.Text("app_wait")
 		schema.Properties["wait_for"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
-		schema.Properties["observe_after"].Description = c.Text("act_observe_after")
+		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 	}
 	if name == "computer_act" || name == "computer_run" {
@@ -108,6 +108,13 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		}
 		schema.Properties["observe_after"].Description = c.Text("act_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+		for key, prop := range schema.Properties["observe_after"].Properties {
+			if d, ok := c["after_"+key]; ok {
+				prop.Description = d
+			} else if d, ok := c[key]; ok {
+				prop.Description = d
+			}
+		}
 	}
 	if name == "computer_action" {
 		schema.Properties["action"].Enum = []any{"invoke", "set_value", "check", "uncheck", "select", "expand", "collapse", "legacy_invoke", "focus", "scroll_into_view", "set_range", "legacy_select", "legacy_set_value"}

@@ -89,6 +89,20 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+在 `computer_act` 或 `computer_run` 中用 `observe_after` 同步核验结果，可少一次模型往返。观察视频编辑器后，可按下例点击并查看弹窗。
+
+```json
+{
+  "action": "click",
+  "window_id": "<image_input 中的 window_id>",
+  "space": "image",
+  "point": { "x": 140, "y": 80 },
+  "observe_after": { "screenshot_only": true, "follow_popup": true }
+}
+```
+
+空对象返回最后一个窗口的控件树。`screenshot:true` 同时返回控件树和 JPEG，`screenshot_only:true` 跳过控件遍历。Windows 的 `visual_diff:true` 与 `computer_observe` 共用基准帧。核对固定区域时可用桌面坐标指定 `region`，并按需指定 `max_width`。Windows 窗口截图支持 `capture_engine`。窗口操作后可用 `follow_popup:true` 跟随直属活动弹窗或返回所属窗口，不同时传裁剪区域，也不会切换到无关前台应用。打开较慢的对话框时请显式等待 `dialog`。后续观察失败会保留步骤回执并返回 `observation_error`。
+
 将截图返回的 `image_input` 内各字段放到指针步骤顶层，例如 `{"action":"click","window_id":"…","space":"image","point":{"x":140,"y":80}}`。缩放图和局部变化图都直接使用图上像素。桌面图片使用 `desktop_image`，不传窗口 ID。省略 `space` 时仍使用相对于所选窗口的原始坐标。弹窗出现后重新观察。工作流截图和编号图片也提供此提示。
 
 坐标越界时，`error.point_context` 返回被拒绝的点、坐标空间和当前窗口边界。若窗口相对坐标按桌面坐标解释会落在窗口内，`if_screen_use_window_point` 提供换算后的局部坐标供核对。拖动失败时可从 `path_index` 检查被拒绝的路径点，索引从零开始。Windows 的 `target_obscured` 可报告遮挡窗口 ID 和归属关系。遇到同进程弹层时，先把 `error.suggested_region` 作为 `region` 传给 `computer_observe` 并设置 `desktop:true`，确认后再决定如何操作。服务不会自动转发输入。
