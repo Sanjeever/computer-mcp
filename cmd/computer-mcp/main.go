@@ -26,6 +26,7 @@ func run() error {
 	flags := flag.NewFlagSet("computer-mcp", flag.ContinueOnError)
 	lang := flags.String("lang", os.Getenv("COMPUTER_MCP_LANG"), "Language / 语言: en, zh-CN (default en)")
 	showVersion := flags.Bool("version", false, "Print version / 显示版本")
+	tools := flags.String("tools", "core", "MCP tools / 工具集: core, all")
 	session := flags.String("windows-session", "inherit", "Require Windows privileges / 检查 Windows 会话权限: inherit, standard, elevated")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if err == flag.ErrHelp {
@@ -56,7 +57,15 @@ func run() error {
 	defer cancel()
 	engine := server.NewEngine(ctx)
 	defer engine.Close()
-	err = server.New(version, catalog, engine).Run(ctx, &mcp.StdioTransport{})
+	open := server.New
+	switch *tools {
+	case "core":
+	case "all":
+		open = server.NewFull
+	default:
+		return fmt.Errorf("%s", catalog.Text("invalid_tools"))
+	}
+	err = open(version, catalog, engine).Run(ctx, &mcp.StdioTransport{})
 	if ctx.Err() != nil {
 		return nil
 	}

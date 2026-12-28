@@ -50,8 +50,8 @@ On macOS, grant the host or executable shown by System Settings **Accessibility*
 
 Start with `computer_find` to locate controls by name or role. Use `computer_act` for one live action or `computer_run` to combine control actions, keyboard, pointer input, waits and screenshot checkpoints across windows.
 
-For forms, use `computer_batch` to run up to 32 control actions. On Windows, `computer_read` extracts control text and `computer_background` sends explicit window messages. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) is included in the launcher package. Install that folder in your client's skills directory to enable it.
+The default tool set has eight tools. **Upgrading from 1.x?** Append `"--tools", "all"` to the launch arguments for scripts that call `computer_click`, `computer_batch` or other snapshot tools. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) ships in the launcher package.
 
-Call `computer_status` to check access. List windows with `computer_window`, then pass an exact `window_id` to `computer_observe`. Use `computer_action` for a control's `available_actions` without activating the window. For physical input, activate the target and observe it again. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
+Check access with `computer_status`, open resources with `computer_app`, manage windows with `computer_window` and inspect them with `computer_observe`. Use `computer_clipboard` for explicit text transfers. Windows OCR accepts an optional local Tesseract executable. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
 
 [User guide](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md) · [Development and release](https://github.com/Sanjeever/computer-mcp/blob/main/docs/development.md) · [Releases](https://github.com/Sanjeever/computer-mcp/releases) · [MIT license](https://github.com/Sanjeever/computer-mcp/blob/main/LICENSE)

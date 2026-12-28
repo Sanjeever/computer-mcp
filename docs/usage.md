@@ -62,6 +62,19 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+The default `--tools core` exposes eight tools. Use `--tools all` to add the eleven older snapshot, input and batch tools. Existing 1.x clients can append `"--tools", "all"` to their argument list and reconnect. The default replaces individual input tools with `computer_act` and replaces fixed-snapshot batches with `computer_run`. For physical input based on a desktop screenshot use `space:"desktop_image"`. Its latest crop and resize mapping stays separate from window images and expires on a display layout change.
+
+| Tool                 | Purpose                                    |
+| -------------------- | ------------------------------------------ |
+| `computer_status`    | Check access and displays                  |
+| `computer_window`    | List and manage windows                    |
+| `computer_app`       | Launch apps and open files or URLs         |
+| `computer_observe`   | Read a tree or capture a window or desktop |
+| `computer_find`      | Locate controls and number a screenshot    |
+| `computer_act`       | Act, wait, read or capture one checkpoint  |
+| `computer_run`       | Execute a sequence with live target lookup |
+| `computer_clipboard` | Read or replace system clipboard text      |
+
 Use `computer_app` to open one resource without command-line arguments. `launch` accepts a Windows executable name, macOS bundle identifier or absolute application path. `open_file` requires an absolute path and `open_url` accepts HTTP(S). For example, `{"action":"launch","resource":"notepad.exe","wait_for":{"by_app":"notepad.exe"},"observe_after":{"screenshot":true}}`. Use the actual app name or ID from the window list. Matching includes existing windows. A wait or observation failure appears in `observation_error` after the open request was accepted. Check for an existing window before relaunching.
 
 Use `computer_find({"annotate":true})` for a numbered JPEG followed by its unmodified original. Up to 64 non-overlapping badges are shown. Use `target.ref` to act. The optional `badge` position is the label origin. To magnify fine details, request a screenshot region with `scale` 2, 3 or 4 in `computer_observe`. The region is scaled after capture and before OCR. Output is limited to 2560 pixels per side. Use the enlarged image coordinates directly.
@@ -98,6 +111,10 @@ Use `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` 
 Use `computer_find({"by_app":"notepad.exe","target":{"name":"Save","role":"button"}})` to search a unique window or omit the window selector for the active one. Combine exact name, role, Windows automation ID and a case-sensitive text substring. The traversal budget (`max_elements`, default 200, maximum 1000) applies before exact name matching. Check `truncated` on incomplete searches.
 
 Pass `{"target":{"ref":1}}` with a returned number to look up the control again, even after input or observing other windows. Each new numbered search replaces that window's numbers. The session retains eight windows. Windows checks runtime identity. macOS can rebind a unique named role after AX IDs change. A search replaces the legacy actionable snapshot.
+
+### Snapshot tools and shared options
+
+The following table covers the 1.x interface available with `--tools all`. The status, window and observation options also apply to the core tools.
 
 | Tool                  | Purpose                                                   |
 | --------------------- | --------------------------------------------------------- |

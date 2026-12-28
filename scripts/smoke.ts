@@ -58,15 +58,16 @@ try {
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
   const tools = await request("tools/list", {});
   const listed = tools.tools as { name: string }[];
-  assert.equal(listed.length, 19);
-  assert.ok(listed.some((tool) => tool.name === "computer_app"));
-  assert.ok(listed.some((tool) => tool.name === "computer_clipboard"));
-  assert.ok(listed.some((tool) => tool.name === "computer_run"));
-  assert.ok(listed.some((tool) => tool.name === "computer_act"));
-  assert.ok(listed.some((tool) => tool.name === "computer_find"));
-  assert.ok(listed.some((tool) => tool.name === "computer_background"));
-  assert.ok(listed.some((tool) => tool.name === "computer_read"));
-  assert.ok(listed.some((tool) => tool.name === "computer_action"));
+  assert.deepEqual(listed.map((tool) => tool.name).sort(), [
+    "computer_act",
+    "computer_app",
+    "computer_clipboard",
+    "computer_find",
+    "computer_observe",
+    "computer_run",
+    "computer_status",
+    "computer_window",
+  ]);
   const status = await request("tools/call", { name: "computer_status", arguments: {} });
   assert.notEqual(status.isError, true, JSON.stringify(status));
   const content = status.content as { type: string; text: string }[];

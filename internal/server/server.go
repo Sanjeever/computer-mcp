@@ -30,6 +30,12 @@ func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	register(s, e, c, "computer_find", true, find)
 	register(s, e, c, "computer_window", false, window)
 	register(s, e, c, "computer_observe", true, observe)
+	return s
+}
+
+// NewFull adds the snapshot-bound tools used by earlier clients and fixtures.
+func NewFull(version string, c i18n.Catalog, e *Engine) *mcp.Server {
+	s := New(version, c, e)
 	register(s, e, c, "computer_read", true, readText)
 	register(s, e, c, "computer_background", false, background)
 	register(s, e, c, "computer_action", false, action)

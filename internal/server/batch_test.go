@@ -38,7 +38,7 @@ func connectBatchTest(t *testing.T, b desktop.Backend) (*mcp.ClientSession, cont
 		t.Fatal(err)
 	}
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := New("test", catalog, e).Connect(t.Context(), st, nil)
+	ss, err := NewFull("test", catalog, e).Connect(t.Context(), st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

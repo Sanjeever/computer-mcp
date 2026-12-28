@@ -96,3 +96,21 @@ func TestDesktopDragAcrossDisplays(t *testing.T) {
 		t.Fatal("drag started outside display")
 	}
 }
+
+func TestDesktopImageUsesItsOwnCropAndLayout(t *testing.T) {
+	s, b := setup()
+	b.displays = []desktop.Display{{ID: "left", Bounds: desktop.Rect{X: -1200, Width: 1200, Height: 900}}}
+	a := ActArgs{Step: Step{Action: "click", Space: "desktop_image", Point: &desktop.Point{X: 100, Y: 50}}}
+	requireCode(t, act(t.Context(), s, a), "stale_snapshot")
+	if r := observe(t.Context(), s, ObserveArgs{Desktop: true, Region: &desktop.Rect{X: -1100, Y: 20, Width: 1000, Height: 500}}); r.err != nil {
+		t.Fatal(r.err)
+	}
+	if r := observe(t.Context(), s, ObserveArgs{ScreenshotOnly: true}); r.err != nil {
+		t.Fatal(r.err)
+	}
+	if r := act(t.Context(), s, a); r.err != nil || b.input.Point != (desktop.Point{X: -900, Y: 120}) {
+		t.Fatal(r, b.input)
+	}
+	b.displays[0].Bounds.Width = 1100
+	requireCode(t, act(t.Context(), s, a), "stale_snapshot")
+}

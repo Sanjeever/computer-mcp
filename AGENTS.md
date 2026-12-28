@@ -16,7 +16,7 @@ Read [README.md](README.md) for supported systems and setup, [docs/usage.md](doc
 
 - stdout is exclusively the MCP transport; diagnostic output belongs on stderr. Never log typed text, screenshots, or whole desktop snapshots by default.
 - Use snake_case for tool names, fields, and error codes. Keep these and opaque IDs language independent. Keep tool descriptions and application errors in `internal/i18n`.
-- Observations are bounded. Report truncation. Element references belong to the latest snapshot and expire; input consumes the actionable snapshot. Window mouse input validates geometry and active/mouse-ready state; element clicks also revalidate native identity and properties. Desktop snapshots validate display layout and allow system UI interaction. Keyboard input requires an active window.
+- Observations are bounded. Report truncation. Live actions resolve selectors on each step. Keep numbered selectors and image transforms separate per window. The snapshot-based tools in `--tools all` still consume expiring references on input. Window mouse input validates geometry and readiness, and control clicks revalidate the target. Desktop images require a matching display layout. Physical keyboard input requires an active window.
 - Image coordinates refer to the returned image, including crop and resize. Convert centrally. Preserve negative desktop coordinates and mixed-DPI behavior.
 - Input is serialized and guarded by a per-user cross-process lock. Never retry an uncertain input operation. Cancellation cannot undo delivered input. Always release synthetic held keys/buttons.
 - Native providers can block beyond a Go context deadline. Keep the worker occupied until the native operation returns; do not start overlapping operations on timeout.

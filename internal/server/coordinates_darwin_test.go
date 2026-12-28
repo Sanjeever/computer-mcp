@@ -419,7 +419,7 @@ func TestNativeImageCoordinates(t *testing.T) {
 		for range 2 {
 			func() {
 				client := mcp.NewClient(&mcp.Implementation{Name: "native-capture-test", Version: "1"}, nil)
-				session, err := client.Connect(ctx, &mcp.CommandTransport{Command: exec.CommandContext(ctx, binary)}, nil)
+				session, err := client.Connect(ctx, &mcp.CommandTransport{Command: exec.CommandContext(ctx, binary, "--tools", "all")}, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

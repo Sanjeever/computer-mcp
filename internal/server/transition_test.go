@@ -42,7 +42,7 @@ func TestClickTransitionProtocol(t *testing.T) {
 	defer engine.Close()
 	catalog, _ := i18n.Load("en")
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	serverSession, err := New("test", catalog, engine).Connect(ctx, serverTransport, nil)
+	serverSession, err := NewFull("test", catalog, engine).Connect(ctx, serverTransport, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

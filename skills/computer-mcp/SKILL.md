@@ -22,6 +22,12 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Work without taking the desktop
 
+Use `computer_act` with an advertised action and a live target. Use `mode:"semantic"` for a direct control invocation or `mode:"background"` for explicit Windows messages. Physical key and type use the active window. Use `space:"image"` for the selected window's last screenshot or `space:"desktop_image"` for the last desktop crop. Use `computer_app` to open an application or document. Use `computer_clipboard` for explicit text transfers. Writing replaces all formats.
+
+## Snapshot interface with --tools all
+
+The following instructions for individual snapshot tools apply when those tools are advertised by the server. With the default eight tools, use `computer_act` or `computer_run` instead.
+
 Prefer an element's `available_actions`. On Windows use `computer_read` on a document, field or label for the current text. Continue at `next_offset` if needed. Use the stable `control_type` as a role filter across display languages.
 
 For one operation use `computer_action` with the latest snapshot and element IDs. Use `set_value` to replace a field and `check` or `uncheck` to request an exact state. If a Windows list or combo box offers `select`, provide its unique option label as `value`. For a list item select the item itself without a value.

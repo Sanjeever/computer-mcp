@@ -79,6 +79,7 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	desktopImage   *Snapshot
 	images         imageHistory
 	searches       searchHistory
 	backend        desktop.Backend
@@ -682,6 +683,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		snap.stamp()
 		s.snapshot = snap
 		s.previous = snap
+		s.desktopImage = snap
 		return response{value: snap, image: capture.Data}
 	}
 	if !a.Screenshot && a.MaxWidth != 1440 {

@@ -20,7 +20,7 @@ func TestProtocolAndLanguages(t *testing.T) {
 			catalog, _ := i18n.Load(lang)
 			engine := NewEngine(ctx)
 			defer engine.Close()
-			server := New("test", catalog, engine)
+			server := NewFull("test", catalog, engine)
 			st, ct := mcp.NewInMemoryTransports()
 			ss, err := server.Connect(ctx, st, nil)
 			if err != nil {
@@ -131,7 +131,7 @@ func TestClickObservationProtocol(t *testing.T) {
 	defer e.Close()
 	catalog, _ := i18n.Load("zh-CN")
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := New("test", catalog, e).Connect(ctx, st, nil)
+	ss, err := NewFull("test", catalog, e).Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

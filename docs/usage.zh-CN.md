@@ -68,6 +68,19 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ## 工具
 
+默认 `--tools core` 提供八个工具。`--tools all` 额外启用十一个旧版快照、输入和批处理工具。已有 1.x 客户端可在启动参数末尾加上 `"--tools", "all"` 后重连。默认使用 `computer_act` 代替单项输入工具，使用 `computer_run` 代替固定快照批处理。按桌面截图操作时用 `space:"desktop_image"`。最近一次桌面截图的裁剪和缩放映射独立于窗口图片，显示器布局变化后失效。
+
+| 工具                 | 用途                       |
+| -------------------- | -------------------------- |
+| `computer_status`    | 检查权限与显示器           |
+| `computer_window`    | 列出和管理窗口             |
+| `computer_app`       | 启动应用、打开文件或网址   |
+| `computer_observe`   | 读取控件树、捕获窗口或桌面 |
+| `computer_find`      | 查找控件并为截图编号       |
+| `computer_act`       | 单步操作、等待、读取或截图 |
+| `computer_run`       | 逐步实时定位并执行工作流   |
+| `computer_clipboard` | 读取或替换系统剪贴板文本   |
+
 用 `computer_app` 打开一个资源，不传命令行参数。`launch` 支持 Windows 可执行文件名、macOS 应用包标识或应用绝对路径。`open_file` 要求绝对路径，`open_url` 支持 HTTP(S)。例如 `{"action":"launch","resource":"notepad.exe","wait_for":{"by_app":"notepad.exe"},"observe_after":{"screenshot":true}}`。请使用窗口列表中实际的应用名或 ID。匹配包括已有窗口。打开请求被接受后，等待或观察失败会记录在 `observation_error`。重新启动前先检查已有窗口。
 
 用 `computer_find({"annotate":true})` 获取编号 JPEG 和随后的未标记原图。最多显示 64 个互不重叠的编号。请用 `target.ref` 操作控件，`badge` 为标签起点。查看细节时，在 `computer_observe` 指定截图区域，将 `scale` 设为 2、3 或 4。放大在截图后、OCR 前完成，每边最多 2560 像素。可直接使用放大后的图片坐标。
@@ -104,6 +117,10 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 用 `computer_find({"by_app":"notepad.exe","target":{"name":"Save","role":"button"}})` 查找唯一窗口中的控件，省略窗口条件时使用活动窗口。可组合精确名称、角色、Windows 自动化 ID 和区分大小写的文本子串。遍历预算 `max_elements` 在名称精确匹配前生效，默认 200，最大 1000。通过 `truncated` 判断搜索是否完整。
 
 将返回的编号传给 `{"target":{"ref":1}}` 可重新定位控件，输入或观察其他窗口后仍可用。新编号搜索替换该窗口的编号，会话保留最近八个窗口。Windows 核对运行时标识，macOS 在 AX 标识变化后可按唯一名称和角色重新定位。搜索会替换旧接口的可操作快照。
+
+### 快照工具和通用选项
+
+下表列出 `--tools all` 中保留的 1.x 接口。状态、窗口和观察选项同样适用于默认工具集。
 
 | 工具                  | 用途                               |
 | --------------------- | ---------------------------------- |
