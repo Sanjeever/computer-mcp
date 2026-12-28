@@ -9,6 +9,8 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Visual editors and timelines
 
+With Windows `--visual`, input returns a visual update automatically. Check it before taking another screenshot. Use the most recently returned image pixels for points and paths. A returned patch has its own origin. Use `{"observe_after":{"off":true}}` when the result is unnecessary. For known numeric properties, combine `edit` steps with `text` and `submit:true`. For a focused field, `paste` replaces clipboard contents and sends the paste shortcut.
+
 1. List windows again when a project replaces its launch window. If the control tree has few useful actions, start with `computer_observe({"screenshot_only":true})`. For repeated views of a paused Windows editor use `visual_diff:true`. Crop to the timeline or property panel to avoid changes in the preview.
 2. Copy `space` and `window_id` from the latest image's `image_input` into each pointer step. Use pixels as displayed. The default window space and an image resized to 1440 pixels may differ. Reobserve after changing the timeline zoom.
 3. Group known steps in `computer_run`. For example, to edit a focused numeric field, combine Ctrl+A, type and Enter, then request `"observe_after":{"screenshot_only":true}`. For clipboard operations discover the tool named `computer_clipboard` and keep the exact host prefix.

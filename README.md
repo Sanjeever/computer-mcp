@@ -48,6 +48,8 @@ On macOS, grant the host or executable shown by System Settings **Accessibility*
 
 ## Tools
 
+For Windows visual editing, add `--visual` to use screenshot pixels and receive automatic image updates after input. The launcher includes the [Jianying Pro skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/jianying) with a Chinese workflow for editing, checking free effects and exporting.
+
 Start with `computer_find` to locate controls by name or role. Use `computer_act` for one live action or `computer_run` to combine control actions, keyboard, pointer input, waits and screenshot checkpoints across windows.
 
 The default tool set has eight tools. **Upgrading from 1.2 or earlier?** Append `"--tools", "all"` to the launch arguments for scripts that call `computer_click`, `computer_batch` or other snapshot tools. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) ships in the launcher package.

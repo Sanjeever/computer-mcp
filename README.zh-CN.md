@@ -52,6 +52,8 @@ macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能
 
 ## 工具
 
+Windows 视觉编辑可在启动参数中添加 `--visual`，直接使用截图像素，输入后自动获取画面变化。启动器附带[剪映专业版技能](https://github.com/Sanjeever/computer-mcp/tree/main/skills/jianying)，涵盖剪辑、免费效果检查和导出核验。
+
 用 `computer_find` 按名称或角色定位控件。用 `computer_act` 执行单步操作，或用 `computer_run` 跨窗口组合控件操作、键盘、指针输入、条件等待和截图检查点。
 
 默认提供八个工具。**从 1.2 或更早版本升级时**，若脚本调用 `computer_click`、`computer_batch` 等快照工具，请在启动参数末尾添加 `"--tools", "all"`。启动器包附带可选的 [Computer MCP Skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp)。
