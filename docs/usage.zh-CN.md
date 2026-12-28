@@ -106,7 +106,11 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 }
 ```
 
-`wait` 配合实时控件条件支持 `present`、`absent`、`focused`、`enabled`。截断的控件树无法证明控件消失。窗口条件包括 `window`（出现）、`closed`（准确 ID 消失）、`dialog`（同进程阻塞窗口或当前活动的所属窗口）、`changed` 和 `stable`（从等待开始比较限宽 640 像素的 JPEG，至少 250 毫秒相同视为稳定）。无法获取所属关系时请显式指定窗口。默认超时 5000 毫秒，最长 10000 毫秒，整个请求共 15 秒。Windows 的 `read` 每步最多返回 4000 字符。最多三个截图步骤，JPEG 按顺序返回，最终图片排在其后。失败保留已完成步骤的回执和截图，继续前检查从零开始的 `stopped_at` 和 `delivery`。没有回滚或重放。
+`wait` 配合实时控件条件支持 `present`、`absent`、`focused`、`enabled`。截断的控件树无法证明控件消失。窗口条件包括 `window`（出现）、`closed`（准确 ID 消失）、`dialog`（同进程阻塞窗口或当前活动的所属窗口）。无法获取所属关系时请显式指定窗口。
+
+`changed` 和 `stable` 从等待开始比较窗口采样，限宽 640 像素。Windows 比较未压缩像素，macOS 比较 JPEG。至少 250 毫秒未变化视为稳定。视觉等待和截图步骤可用桌面坐标指定窗口内的 `region`，裁剪范围以外的变化会被忽略。
+
+默认超时 5000 毫秒，最长 10000 毫秒，整个请求共 15 秒。Windows 的 `read` 每步最多返回 4000 字符。最多三个截图步骤，JPEG 按顺序返回，最终图片排在其后。失败保留已完成步骤的回执和截图，继续前检查从零开始的 `stopped_at` 和 `delivery`。没有回滚或重放。
 
 使用 `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` 或 `{"action":"fill","target":{"ref":2},"value":"Ada"}`，无需快照 ID。实时查询须唯一匹配。窗口选择条件与 `computer_find` 相同，ref 自带窗口。结果的 `steps[0]` 包含窗口 ID、执行方式和派发状态。加上 `observe_after:{"screenshot":true}` 返回新控件树和 JPEG。
 

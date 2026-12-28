@@ -951,59 +951,72 @@ func (b *winBackend) popupElementAtPoint(ctx context.Context, point w.POINT, exp
 	return false, nil
 }
 func (b *winBackend) CaptureWindow(ctx context.Context, target Window, region Rect, width int) (Capture, error) {
-	if err := ctx.Err(); err != nil {
-		return Capture{}, err
-	}
-	h, err := hwnd(target.ID)
+	var capture Capture
+	var encodeErr error
+	err := b.InspectWindow(ctx, target, region, width, func(img *image.RGBA) {
+		ReportStage(ctx, "capture_encode")
+		capture, encodeErr = encodeCapture(img, width)
+	})
 	if err != nil {
 		return Capture{}, err
 	}
+	return capture, encodeErr
+}
+
+func (b *winBackend) InspectWindow(ctx context.Context, target Window, region Rect, width int, visit func(*image.RGBA)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	h, err := hwnd(target.ID)
+	if err != nil {
+		return err
+	}
 	var rect w.RECT
 	if ok, _ := w.GetWindowRect(h, &rect); ok == 0 {
-		return Capture{}, Fail("native_error", "GetWindowRect failed")
+		return Fail("native_error", "GetWindowRect failed")
 	}
 	bounds := winRect(rect)
 	if bounds != target.Bounds {
-		return Capture{}, Fail("stale_snapshot", "window geometry changed")
+		return Fail("stale_snapshot", "window geometry changed")
 	}
 	wid, height := int(rect.Right-rect.Left), int(rect.Bottom-rect.Top)
 	if wid <= 0 || height <= 0 || int64(wid)*int64(height) > 40_000_000 {
-		return Capture{}, Fail("invalid_argument", "window exceeds 40 million source pixels")
+		return Fail("invalid_argument", "window exceeds 40 million source pixels")
 	}
 	crop := image.Rect(int(region.X-bounds.X), int(region.Y-bounds.Y), int(region.X-bounds.X+region.Width), int(region.Y-bounds.Y+region.Height))
 	if crop.Empty() || !crop.In(image.Rect(0, 0, wid, height)) {
-		return Capture{}, Fail("invalid_argument", "capture region is outside window")
+		return Fail("invalid_argument", "capture region is outside window")
 	}
 	dc := w.CreateCompatibleDC(0)
 	if dc == 0 {
-		return Capture{}, Fail("native_error", "CreateCompatibleDC failed")
+		return Fail("native_error", "CreateCompatibleDC failed")
 	}
 	defer w.DeleteDC(dc)
 	info := w.BITMAPINFO{BmiHeader: w.BITMAPINFOHEADER{BiSize: uint32(unsafe.Sizeof(w.BITMAPINFOHEADER{})), BiWidth: int32(wid), BiHeight: -int32(height), BiPlanes: 1, BiBitCount: 32, BiCompression: w.BI_RGB}}
 	var bits unsafe.Pointer
 	bitmap, code := w.CreateDIBSection(dc, &info, w.DIB_RGB_COLORS, unsafe.Pointer(&bits), 0, 0)
 	if bitmap == 0 {
-		return Capture{}, Fail("native_error", fmt.Sprint(code))
+		return Fail("native_error", fmt.Sprint(code))
 	}
 	defer w.DeleteObject(w.HGDIOBJ(bitmap))
 	previous := w.SelectObject(dc, w.HGDIOBJ(bitmap))
+	if previous == 0 {
+		return Fail("native_error", "SelectObject failed")
+	}
 	defer w.SelectObject(dc, previous)
 	ReportStage(ctx, "capture_image")
 	if w.PrintWindow(h, dc, w.PRINT_WINDOW_FLAGS(w.PW_RENDERFULLCONTENT)) == 0 {
-		return Capture{}, Fail("native_error", "PrintWindow failed; no screen fallback was used")
+		return Fail("native_error", "PrintWindow failed; no screen fallback was used")
 	}
 	if err := ctx.Err(); err != nil {
-		return Capture{}, err
+		return err
 	}
 	if w.GdiFlush() == 0 {
-		return Capture{}, Fail("native_error", "GdiFlush")
+		return Fail("native_error", "GdiFlush")
 	}
 	pixels := unsafe.Slice((*byte)(bits), wid*height*4)
-	ReportStage(ctx, "capture_encode")
-	return encodeWindowPixels(pixels, wid, crop, width)
-}
-func encodeWindowPixels(pixels []byte, wid int, crop image.Rectangle, width int) (Capture, error) {
-	return encodeCapture(windowPixels(pixels, wid, crop, width), width)
+	visit(windowPixels(pixels, wid, crop, width))
+	return ctx.Err()
 }
 
 // The view borrows the DIB until the caller releases the bitmap. The scaler

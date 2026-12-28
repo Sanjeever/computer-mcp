@@ -100,7 +100,11 @@ To scroll until a control enters the initial window's viewport, use `{"steps":[{
 }
 ```
 
-`wait` accepts `present`, `absent`, `focused` or `enabled` with live control filters. A truncated tree cannot prove absence. Window conditions include `window` (appears), `closed` (exact ID disappears), `dialog` (same-process blocker or active owned window), `changed` and `stable` (640-pixel width limit, compare JPEGs from the start of the wait, unchanged for at least 250 ms for stability). Use an explicit window selector when ownership is unavailable. Timeout defaults to 5000 ms, maximum 10000. The whole request has 15 seconds. Each Windows `read` returns up to 4000 characters. Up to three screenshot steps return JPEGs in order, followed by any final image. Errors retain completed receipts and images. Check zero-based `stopped_at` and `delivery` before continuing. No rollback or replay.
+`wait` accepts `present`, `absent`, `focused` or `enabled` with live control filters. A truncated tree cannot prove absence. Window conditions include `window` (appears), `closed` (exact ID disappears) and `dialog` (same-process blocker or active owned window). Use an explicit selector when ownership is unavailable.
+
+Use `changed` or `stable` to compare window samples from the start of the wait. Samples are limited to 640 pixels wide. Windows compares uncompressed pixels and macOS compares JPEGs. Stability requires at least 250 ms without a change. Pass a desktop-coordinate `region` within the window to limit visual waits and screenshot steps to a crop. Changes outside the crop are ignored.
+
+Timeout defaults to 5000 ms, maximum 10000. The whole request has 15 seconds. Each Windows `read` returns up to 4000 characters. Up to three screenshot steps return JPEGs in order, followed by any final image. Errors retain completed receipts and images. Check zero-based `stopped_at` and `delivery` before continuing. No rollback or replay.
 
 Use `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` or `{"action":"fill","target":{"ref":2},"value":"Ada"}` without a snapshot ID. A live query must have one unambiguous match. Use a window selector as in `computer_find`. A ref supplies its own window. The response includes `steps[0]` with window ID, mode and delivery. Add `observe_after:{"screenshot":true}` for a fresh tree and JPEG.
 

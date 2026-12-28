@@ -213,6 +213,12 @@ type ScreenSample struct {
 type ScreenSampler interface {
 	SampleScreen(context.Context, Rect, int, int) (ScreenSample, error)
 }
+
+// WindowSampler lends uncompressed window pixels for the duration of visit.
+// Never retain the image or its backing storage after the callback.
+type WindowSampler interface {
+	InspectWindow(context.Context, Window, Rect, int, func(*image.RGBA)) error
+}
 type RecognizedText struct {
 	Text       string  `json:"text"`
 	Bounds     Rect    `json:"bounds"`

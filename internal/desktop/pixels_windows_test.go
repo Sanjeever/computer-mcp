@@ -43,7 +43,7 @@ func TestWindowPixelEncoding(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := encodeWindowPixels(pixels, 803, tc.crop, tc.width)
+		got, err := encodeCapture(windowPixels(pixels, 803, tc.crop, tc.width), tc.width)
 		if err != nil || got.Width != want.Width || got.Height != want.Height || !bytes.Equal(got.Data, want.Data) {
 			t.Fatalf("JPEG mismatch crop=%v width=%d error=%v", tc.crop, tc.width, err)
 		}
@@ -58,6 +58,7 @@ func BenchmarkWindowPixels(b *testing.B) {
 	}{
 		{"full", image.Rect(0, 0, 1920, 1080), 1920},
 		{"scaled", image.Rect(0, 0, 1920, 1080), 640},
+		{"sample", image.Rect(0, 0, 1920, 1080), 640},
 		{"crop", image.Rect(101, 35, 421, 215), 320},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
@@ -68,7 +69,11 @@ func BenchmarkWindowPixels(b *testing.B) {
 				b.StopTimer()
 				copy(pixels, original)
 				b.StartTimer()
-				if _, err := encodeWindowPixels(pixels, 1920, tc.crop, tc.width); err != nil {
+				frame := windowPixels(pixels, 1920, tc.crop, tc.width)
+				if tc.name == "sample" {
+					continue
+				}
+				if _, err := encodeCapture(frame, tc.width); err != nil {
 					b.Fatal(err)
 				}
 			}

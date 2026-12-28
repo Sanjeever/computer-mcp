@@ -1,4 +1,5 @@
 {
+  "act_region": "Optional desktop-coordinate crop inside the window for screenshot steps and changed or stable waits. Windows compares raw sampled pixels.",
   "invalid_tools": "--tools accepts core or all.",
   "repeat": "Repeat the steps up to max times until a live control filter matches in the initial window's viewport. Up to 32 steps and three screenshots across all passes.",
   "repeat_limit": "The target was not visible after the last pass. Inspect the completed steps.",

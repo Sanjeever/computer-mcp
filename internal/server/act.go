@@ -45,6 +45,8 @@ type Step struct {
 	Duration int `json:"duration_ms,omitempty"`
 	// Condition observed by a wait step.
 	Until string `json:"until,omitempty"`
+	// Desktop-coordinate crop for visual waits and checkpoints.
+	Region *desktop.Rect `json:"region,omitempty"`
 	// Per-condition time budget.
 	Timeout int `json:"timeout_ms,omitempty"`
 }
@@ -78,6 +80,9 @@ func (a Step) validate() error {
 	}
 	if a.Action != "wait" && (a.Until != "" || a.Timeout != 0) {
 		return bad("until and timeout_ms require wait")
+	}
+	if a.Region != nil && (!a.Region.Valid() || a.Action != "screenshot" && a.Until != "stable" && a.Until != "changed") {
+		return bad("region requires a screenshot or visual wait")
 	}
 	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
 		a.Action != "click" && (a.Button != "" || a.Count != 0) ||
@@ -278,7 +283,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		a.Space = "screen"
 	}
 	if a.Action == "screenshot" {
-		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true}, &w)
+		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, Region: a.Region}, &w)
 		if r.err == nil {
 			s.images.remember(s.snapshot)
 			receipt.image = r.image

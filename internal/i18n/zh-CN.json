@@ -1,4 +1,5 @@
 {
+  "act_region": "screenshot 步骤及 changed、stable 等待可指定窗口内的桌面坐标裁剪区。Windows 直接比较采样像素。",
   "invalid_tools": "--tools 仅接受 core 或 all。",
   "repeat": "最多重复 max 轮，直到初始窗口可视区域内出现匹配控件。全部轮次合计最多 32 步、三张检查点截图。",
   "repeat_limit": "已达轮次上限，仍未看到目标，请检查已完成步骤。",

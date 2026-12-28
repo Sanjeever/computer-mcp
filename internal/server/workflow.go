@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
 	"time"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
@@ -99,11 +100,10 @@ func (a Step) waitFor(ctx context.Context, s *state, result *batchStepResult) er
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, time.Duration(a.Timeout)*time.Millisecond)
 	defer cancel()
-	var frame []byte
-	var unchanged time.Time
+	var frame visualWatch
 	for {
 		desktop.ReportStage(ctx, "wait_"+a.Until)
-		matched, err := a.poll(waitCtx, s, result, &frame, &unchanged)
+		matched, err := a.poll(waitCtx, s, result, &frame)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -124,7 +124,7 @@ func (a Step) waitFor(ctx context.Context, s *state, result *batchStepResult) er
 	}
 }
 
-func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, frame *[]byte, unchanged *time.Time) (bool, error) {
+func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, frame *visualWatch) (bool, error) {
 	w, err := a.resolve(s.backend)
 	if err != nil {
 		if code, _ := errorCode(err); code == "window_not_found" {
@@ -159,19 +159,14 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 		}
 		return false, nil
 	case "stable", "changed":
-		capture, err := s.backend.CaptureWindow(ctx, w, w.Bounds, 640)
-		if err != nil {
-			return false, err
-		}
-		if *frame == nil || !bytes.Equal(*frame, capture.Data) {
-			if *frame != nil && a.Until == "changed" {
-				return true, nil
+		region := w.Bounds
+		if a.Region != nil {
+			region = *a.Region
+			if !rectWithin(region, w.Bounds) {
+				return false, desktop.Fail("invalid_argument", "wait region outside window")
 			}
-			*frame = append((*frame)[:0], capture.Data...)
-			*unchanged = time.Now()
-			return false, nil
 		}
-		return a.Until == "stable" && time.Since(*unchanged) >= 250*time.Millisecond, nil
+		return frame.poll(ctx, s.backend, w, region, a.Until)
 	default:
 		r, err := search(ctx, s, FindArgs{WindowSelector: a.WindowSelector, Target: a.Target})
 		if err != nil {
@@ -187,4 +182,59 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 		}
 		return false, nil
 	}
+}
+
+type visualWatch struct {
+	// Owned, tightly packed baseline. Native buffers expire on return.
+	data []byte
+	// Dimensions distinguish equal byte counts after a resize.
+	size image.Point
+	// Time the current baseline was first seen.
+	since time.Time
+}
+
+func (v *visualWatch) poll(ctx context.Context, b desktop.Backend, w desktop.Window, region desktop.Rect, until string) (bool, error) {
+	first := v.data == nil
+	changed := false
+	if sampler, ok := b.(desktop.WindowSampler); ok {
+		err := sampler.InspectWindow(ctx, w, region, 640, func(frame *image.RGBA) {
+			changed = v.compare(frame)
+		})
+		if err != nil {
+			return false, err
+		}
+	} else {
+		capture, err := b.CaptureWindow(ctx, w, region, 640)
+		if err != nil {
+			return false, err
+		}
+		changed = !bytes.Equal(v.data, capture.Data)
+		if changed {
+			v.data = append(v.data[:0], capture.Data...)
+		}
+	}
+	if first || changed {
+		v.since = time.Now()
+		return !first && until == "changed", nil
+	}
+	return until == "stable" && time.Since(v.since) >= 250*time.Millisecond, nil
+}
+
+func (v *visualWatch) compare(frame *image.RGBA) bool {
+	size := frame.Bounds().Size()
+	rowBytes := size.X * 4
+	changed := size != v.size
+	if changed {
+		v.size = size
+		v.data = make([]byte, rowBytes*size.Y)
+	}
+	for y := range size.Y {
+		row := frame.Pix[y*frame.Stride:][:rowBytes]
+		prev := v.data[y*rowBytes:][:rowBytes]
+		if !bytes.Equal(row, prev) {
+			changed = true
+			copy(prev, row)
+		}
+	}
+	return changed
 }
