@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -219,6 +220,19 @@ func (a Step) desktopPoint() bool {
 	return a.Space == "desktop" || a.Space == "desktop_image"
 }
 
+// Keep the source of a visual match distinct from the coordinate system
+// used to report it. Only a window capture can target a covered window.
+func (a *Step) visualPoint(w desktop.Window, p desktop.Point) {
+	if a.CaptureEngine == "dxgi" {
+		a.Space = "screen"
+	} else {
+		a.Space = "window"
+		p.X -= w.Bounds.X
+		p.Y -= w.Bounds.Y
+	}
+	a.Point = &p
+}
+
 func (a Step) locate(ctx context.Context, s *state) (desktop.Window, *desktop.Element, error) {
 	if a.desktopPoint() {
 		return desktop.Window{}, nil, nil
@@ -329,9 +343,10 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		if match.Multiple {
 			return desktop.Fail("ambiguous_target", "multiple template matches")
 		}
-		point := match.Bounds.Center()
-		a.Point = &point
-		a.Space = "screen"
+		// Native template bounds cover whole pixels. Rounding toward zero
+		// would miss a one-pixel target on a negative-coordinate monitor.
+		center := match.Bounds.Center()
+		a.visualPoint(w, desktop.Point{X: math.Floor(center.X), Y: math.Floor(center.Y)})
 		current, err := findWindow(s.backend, w.ID, false)
 		if err != nil {
 			return err
@@ -348,8 +363,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		if err != nil {
 			return err
 		}
-		a.Point = &point
-		a.Space = "screen"
+		a.visualPoint(w, point)
 	}
 	if a.Action == "screenshot" {
 		args := ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, Region: a.Region, CaptureEngine: a.CaptureEngine}

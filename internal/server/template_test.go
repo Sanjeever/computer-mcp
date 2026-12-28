@@ -63,6 +63,40 @@ func TestTemplateBoundsAndEviction(t *testing.T) {
 	requireCode(t, act(t.Context(), s, a), "invalid_argument")
 }
 
+func TestVisualMatchPreservesBackgroundRoute(t *testing.T) {
+	s, f := setup()
+	w := &f.windows[0]
+	w.Active = false
+	w.ClassName = "WindowsForms10.Window.8.app"
+	f.ocrSupported = true
+	f.ocr = []desktop.RecognizedText{{Text: "Save", Bounds: desktop.Rect{X: 10, Y: 5, Width: 20, Height: 10}}}
+	messages := &messageDesktop{fakeDesktop: f}
+	frames := &frameDesktop{fakeDesktop: f, stream: &fixtureStream{}}
+	s.backend = struct {
+		*frameDesktop
+		desktop.BackgroundBackend
+	}{frames, messages}
+	step := Step{WindowSelector: WindowSelector{WindowID: w.ID}, Action: "click", OCRText: "Save"}
+	if r := act(t.Context(), s, ActArgs{Step: step}); r.err != nil || f.input.Point != (desktop.Point{X: -60, Y: 120}) {
+		t.Fatal(r.err, f.input)
+	}
+	needle := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	needle.Pix[0] = 1
+	s.templates = []visualTemplate{newTemplate("button", needle)}
+	step.OCRText = ""
+	step.TemplateID = "button"
+	step.CaptureEngine = "wgc"
+	if r := act(t.Context(), s, ActArgs{Step: step}); r.err != nil || f.input.Point != (desktop.Point{X: -92, Y: 100}) {
+		t.Fatal(r.err, f.input)
+	}
+	step.CaptureEngine = "dxgi"
+	frames.stream = &fixtureStream{}
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "not_active")
+	if messages.dispatched != 2 || f.inputs != 0 {
+		t.Fatal("unexpected background or physical input")
+	}
+}
+
 func BenchmarkFindTemplate(b *testing.B) {
 	data := image.NewRGBA(image.Rect(0, 0, 1920, 1080))
 	data.SetRGBA(1900, 1050, color.RGBA{R: 255, A: 255})
