@@ -87,7 +87,7 @@ func (a Step) validate() error {
 	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
 		a.Action != "click" && (a.Button != "" || a.Count != 0) ||
 		a.Action != "scroll" && (a.DX != 0 || a.DY != 0) ||
-		a.Action != "type" && a.Text != "" || a.Action != "key" && a.Keys != nil ||
+		a.Action != "type" && a.Action != "insert" && a.Text != "" || a.Action != "key" && a.Keys != nil ||
 		a.Point == nil && a.Path == nil && a.Space != "" ||
 		a.Action != "click" && a.Action != "scroll" && a.Action != "drag" && len(a.HoldKeys) > 0 {
 		return bad("arguments do not apply to " + a.Action)
@@ -131,6 +131,10 @@ func (a Step) validate() error {
 		}
 		if a.Mode == "background" && len(a.HoldKeys) > 0 {
 			return bad("hold_keys require physical input")
+		}
+	case "insert":
+		if !has || a.Point != nil || a.Mode == "physical" || a.Mode == "semantic" || len(a.Text) == 0 || len(a.Text) > 65536 || strings.ContainsRune(a.Text, 0) {
+			return bad("insert requires a Windows edit target and 1..65536 bytes without NUL")
 		}
 	case "type", "key":
 		if a.Point != nil || a.Mode == "semantic" || has && a.Mode == "physical" || !has && a.Mode == "background" {
@@ -253,6 +257,8 @@ func (a Step) route(s *state, w desktop.Window, e *desktop.Element, semantic str
 			}
 		}
 		return "physical"
+	case "insert":
+		return "background"
 	case "key", "type":
 		if e != nil {
 			return "background"
@@ -334,6 +340,12 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		}
 		return err
 	case "background":
+		if a.Action == "insert" {
+			if e.Password || !e.Enabled {
+				return desktop.Fail("action_unavailable", "insert")
+			}
+			return dispatchBackground(ctx, s, s.snapshot, BackgroundArgs{Op: "insert"}, e, desktop.Input{Text: a.Text}, publish).err
+		}
 		if a.Action == "type" || a.Action == "key" {
 			args := BackgroundArgs{Op: a.Action, ElementID: e.ID, Text: a.Text}
 			if a.Action == "key" {

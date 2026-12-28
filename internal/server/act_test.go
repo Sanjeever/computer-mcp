@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
@@ -24,6 +25,27 @@ func TestActUsesLiveNumberOverMCP(t *testing.T) {
 	}
 	if b.dispatches != 2 || b.inputs != 0 || b.windows[0].Active {
 		t.Fatal("unexpected dispatch or activation")
+	}
+}
+
+func TestLiveInsertionRequiresBackgroundControl(t *testing.T) {
+	s, f := setup()
+	f.windows[0].Active = false
+	f.nodes[0].ControlType = "edit"
+	b := &messageDesktop{fakeDesktop: f}
+	s.backend = b
+	step := Step{Action: "insert", WindowSelector: WindowSelector{WindowID: "w1"}, Target: Target{Role: "edit"}, Text: strings.Repeat("中文", 1200)}
+	r := act(t.Context(), s, ActArgs{Step: step})
+	if r.err != nil || b.dispatched != 1 || b.input.Text != step.Text || r.value.(batchResult).Steps[0].Mode != "background" {
+		t.Fatal(r)
+	}
+	step.Mode = "physical"
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "invalid_argument")
+	step.Mode = ""
+	step.Target = Target{}
+	requireCode(t, act(t.Context(), s, ActArgs{Step: step}), "invalid_argument")
+	if b.dispatched != 1 || f.inputs != 0 {
+		t.Fatal("unexpected input")
 	}
 }
 

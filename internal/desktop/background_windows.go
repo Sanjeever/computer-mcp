@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf16"
+	"unsafe"
 
 	w "github.com/zzl/go-win32api/v2/win32"
 )
@@ -60,7 +62,38 @@ func messageTarget(root w.HWND, point Point, scroll bool) (w.HWND, w.LPARAM, err
 }
 
 func editClass(name string) bool {
-	return name == "edit" || strings.HasPrefix(name, "richedit") || strings.HasPrefix(name, "windowsforms10.edit.")
+	return name == "edit" || richEditClass(name) || strings.HasPrefix(name, "windowsforms10.edit.")
+}
+
+func richEditClass(name string) bool {
+	return strings.HasPrefix(name, "richedit") || strings.HasPrefix(name, "windowsforms10.richedit")
+}
+
+func writableEdit(h w.HWND) error {
+	style, _ := w.GetWindowLongPtrW(h, w.GWL_STYLE)
+	if style == 0 || style&uintptr(w.ES_PASSWORD|w.ES_READONLY) != 0 {
+		return Fail("action_unavailable", "protected edit")
+	}
+	return nil
+}
+
+// EM_REPLACESEL requests a single undoable edit at the control's selection.
+// The buffer must remain live until SendMessageTimeoutW returns.
+func insertSelection(h w.HWND, text string) error {
+	if !editClass(messageClass(h)) || w.IsWindowUnicode(h) == 0 {
+		return Fail("action_unavailable", "Unicode edit control required")
+	}
+	if err := writableEdit(h); err != nil {
+		return err
+	}
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	units, err := syscall.UTF16FromString(strings.ReplaceAll(text, "\n", "\r\n"))
+	if err != nil {
+		return err
+	}
+	_, err = sendControlMessage(h, w.EM_REPLACESEL, 1, w.LPARAM(uintptr(unsafe.Pointer(&units[0]))))
+	runtime.KeepAlive(units)
+	return err
 }
 
 func messageClass(h w.HWND) string {
@@ -107,17 +140,31 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 		if err != nil {
 			return nil, err
 		}
-		if now.Password || !now.Enabled || now.ControlType != old.ControlType || now.AutomationID != old.AutomationID || now.Bounds != old.Bounds || now.Name != old.Name || now.Value != old.Value {
+		if now.Password || !now.Enabled || now.ControlType != old.ControlType || now.AutomationID != old.AutomationID || now.Bounds != old.Bounds || now.Name != old.Name {
 			return nil, Fail("stale_snapshot", old.ID)
 		}
 		e := b.elements[old.ID]
+		if now.Value != old.Value {
+			// The public snapshot clips long values. Compare the retained UIA
+			// value, including its tail, before inserting into a long document.
+			if op != "insert" || !strings.HasSuffix(old.Value, "…") {
+				return nil, Fail("stale_snapshot", old.ID)
+			}
+			before, err := cachedNode(e, old.ID, "")
+			if err != nil {
+				return nil, err
+			}
+			if before.Value != now.Value {
+				return nil, Fail("stale_snapshot", old.ID)
+			}
+		}
 		var original w.HWND
 		if e.Get_CachedNativeWindowHandle(&original) < 0 || e.Get_CurrentNativeWindowHandle(&h) < 0 || h == 0 || h != original {
 			return nil, Fail("action_unavailable", "native child required")
 		}
 		name := messageClass(h)
 		edit := (now.ControlType == "edit" || now.ControlType == "combo_box") && (slices.Contains(now.AvailableActions, "set_value") || slices.Contains(now.AvailableActions, "legacy_set_value"))
-		if h != root && (now.ControlType == "spinner" || now.ControlType == "combo_box" && op == "type") {
+		if h != root && (now.ControlType == "spinner" || now.ControlType == "combo_box" && (op == "type" || op == "insert")) {
 			container = h
 			h, err = compositeEdit(container)
 			if err != nil {
@@ -127,14 +174,19 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 			edit = true
 		}
 		keyTarget := op == "key" && slices.Contains([]string{"list", "tree", "combo_box", "tab", "data_grid", "document"}, now.ControlType)
-		document := now.ControlType == "document" && strings.HasPrefix(name, "richedit")
+		document := now.ControlType == "document" && richEditClass(name)
+		if op == "insert" {
+			if !editClass(name) || w.IsWindowUnicode(h) == 0 {
+				return nil, Fail("action_unavailable", "Unicode edit control required")
+			}
+			edit = edit || now.ControlType == "edit"
+		}
 		if h == root || !edit && !keyTarget && !document {
 			return nil, Fail("action_unavailable", "expected a writable field or native keyboard control")
 		}
 		if editClass(name) {
-			style, _ := w.GetWindowLongPtrW(h, w.GWL_STYLE)
-			if style == 0 || style&uintptr(w.ES_PASSWORD|w.ES_READONLY) != 0 {
-				return nil, Fail("action_unavailable", "protected edit")
+			if err := writableEdit(h); err != nil {
+				return nil, err
 			}
 		}
 	} else {
@@ -248,6 +300,11 @@ func (b *winBackend) PrepareBackground(ctx context.Context, target Window, old *
 			}
 			_, up := sendControlMessage(h, w.WM_KEYUP, w.WPARAM(vk), flags|3<<30)
 			return errors.Join(down, up)
+		case "insert":
+			if err := checkRecipient(); err != nil {
+				return err
+			}
+			return insertSelection(h, in.Text)
 		case "type":
 			text := strings.ReplaceAll(strings.ReplaceAll(in.Text, "\r\n", "\r"), "\n", "\r")
 			for _, unit := range utf16.Encode([]rune(text)) {

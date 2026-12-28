@@ -14,7 +14,7 @@ type messageDesktop struct {
 }
 
 func (b *messageDesktop) PrepareBackground(_ context.Context, w desktop.Window, e *desktop.Element, op string, in desktop.Input) (func() error, error) {
-	if w.Active || (e != nil) != (op == "key" || op == "type") {
+	if w.Active || (e != nil) != (op == "key" || op == "type" || op == "insert") {
 		return nil, errors.New("wrong target")
 	}
 	return func() error { b.dispatched++; b.input = in; return b.inputErr }, nil
