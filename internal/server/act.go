@@ -24,6 +24,8 @@ type Step struct {
 	Value *string `json:"value,omitempty"`
 	// Text inserted at the caret.
 	Text string `json:"text,omitempty"`
+	// Press Enter after replacing a visual field.
+	Submit bool `json:"submit,omitempty"`
 	// Keyboard chord in press order.
 	Keys []string `json:"keys,omitempty"`
 	// Pointer location in the requested coordinate space.
@@ -70,6 +72,22 @@ type ActArgs struct {
 
 func (a Step) validate() error {
 	bad := func(detail string) error { return desktop.Fail("invalid_argument", detail) }
+	if a.Action == "edit" || a.Action == "paste" {
+		if a.Mode != "" && a.Mode != "physical" || a.Target != (Target{}) || len(a.Text) == 0 || len(a.Text) > 65536 || strings.ContainsRune(a.Text, 0) {
+			return bad("edit and paste require physical input and 1..65536 bytes of text without NUL")
+		}
+		if a.Action == "edit" {
+			if a.Point == nil || a.Button != "" || len(a.HoldKeys) > 0 {
+				return bad("edit requires a plain click point")
+			}
+			a.Action, a.Text, a.Submit = "click", "", false
+		} else {
+			a.Action = "type"
+		}
+	}
+	if a.Submit {
+		return bad("submit requires edit")
+	}
 	if err := a.Target.validate(); err != nil {
 		return err
 	}
@@ -339,9 +357,18 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 	if err != nil {
 		return err
 	}
+	if a.Action == "edit" && a.desktopPoint() {
+		w, err = findWindow(s.backend, "", true)
+		if err != nil {
+			return err
+		}
+	}
 	receipt.WindowID = w.ID
 	if w.ID != "" {
 		receipt.source = &w
+	}
+	if a.Action == "edit" || a.Action == "paste" {
+		return a.enterText(ctx, s, w, receipt, report)
 	}
 	if a.CaptureEngine != "" {
 		a.CaptureEngine, err = selectCaptureEngine(s.backend, a.CaptureEngine, &w, false)

@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Current or last phase of a compound text action.
+	Phase string `json:"phase,omitempty"`
 	// Window identity before dispatch, used to follow owned dialogs.
 	source *desktop.Window
 	// Coordinate arguments for this screenshot checkpoint.

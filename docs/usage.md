@@ -83,6 +83,8 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+For several visible property fields, put one `{"action":"edit","point":{"x":300,"y":120},"text":"15","submit":true}` step per field in `computer_run`. This double-clicks the point (use `count:1` for a single click), selects all, types the new text and optionally presses Enter. Use it only for a confirmed editable field. The active window is checked before each keyboard phase. For a focused caption field use `{"action":"paste","text":"Morning"}` to replace all clipboard formats with text and send the paste shortcut. Previous clipboard contents are not restored. Check the result before replacing the clipboard again. Both actions use physical input and accept 1–65536 UTF-8 bytes. If interrupted, inspect `steps[].phase` and `delivery` before continuing.
+
 #### Windows visual mode
 
 Append `--visual` to the launch arguments for an image-driven client. Begin with `computer_observe({"desktop":true})` or `{"screenshot_only":true}`. These explicit requests always return a fresh full view of the requested area and seed the diff baseline. With a reference image, omitted `space` on live pointer steps uses the latest image pixels, including a returned patch. An unqualified desktop image point addresses the visible desktop. Supplying a window selector keeps window bounds and hit checks. Explicit `space` always wins. Without an image, window-relative coordinates still apply.
