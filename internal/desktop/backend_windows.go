@@ -1080,6 +1080,24 @@ func move(p Point) error {
 	}
 	return nil
 }
+
+func (*winBackend) PointerState() (PointerState, error) {
+	for _, key := range []w.VIRTUAL_KEY{w.VK_LBUTTON, w.VK_RBUTTON, w.VK_MBUTTON, w.VK_XBUTTON1, w.VK_XBUTTON2, w.VK_CONTROL, w.VK_SHIFT, w.VK_MENU, w.VK_LWIN, w.VK_RWIN, w.VK_ESCAPE} {
+		if w.GetAsyncKeyState(int32(key)) < 0 {
+			return PointerState{}, Fail("user_takeover", "mouse button, modifier or Escape down")
+		}
+	}
+	var p w.POINT
+	if ok, code := w.GetCursorPos(&p); ok == 0 {
+		return PointerState{}, Fail("native_error", "GetCursorPos: "+code.Error())
+	}
+	var last w.LASTINPUTINFO
+	last.CbSize = uint32(unsafe.Sizeof(last))
+	if w.GetLastInputInfo(&last) == 0 {
+		return PointerState{}, Fail("native_error", "GetLastInputInfo")
+	}
+	return PointerState{Position: Point{X: float64(p.X), Y: float64(p.Y)}, LastInput: last.DwTime}, nil
+}
 func keyCode(k string) w.VIRTUAL_KEY {
 	if len(k) == 1 {
 		if k[0] >= 'a' && k[0] <= 'z' {

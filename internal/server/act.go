@@ -76,8 +76,11 @@ func (a Step) validate() error {
 	if a.WindowID != "" && (a.ByApp != "" || a.ByTitle != "") {
 		return bad("use window_id or window filters")
 	}
-	if !slices.Contains([]string{"", "auto", "semantic", "physical", "background"}, a.Mode) {
+	if !slices.Contains([]string{"", "auto", "semantic", "physical", "background", "shared"}, a.Mode) {
 		return bad("unknown mode")
+	}
+	if a.Mode == "shared" && (a.Action != "click" && a.Action != "scroll" || len(a.HoldKeys) > 0) {
+		return bad("shared mode accepts click or scroll without hold_keys")
 	}
 	if err := validateHoldKeys(a.HoldKeys); err != nil {
 		return err
@@ -289,7 +292,7 @@ func (a Step) semanticAction(e *desktop.Element) string {
 }
 
 func (a Step) route(s *state, w desktop.Window, e *desktop.Element, semantic string) string {
-	if a.Mode != "" && a.Mode != "auto" {
+	if a.Mode != "" && a.Mode != "auto" && a.Mode != "shared" {
 		return a.Mode
 	}
 	if semantic != "" {
@@ -306,6 +309,9 @@ func (a Step) route(s *state, w desktop.Window, e *desktop.Element, semantic str
 			if preferred != "foreground" {
 				return "background"
 			}
+		}
+		if a.Mode == "shared" {
+			return "shared"
 		}
 		return "physical"
 	case "insert":
@@ -445,6 +451,9 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		}
 	}
 	in := desktop.Input{Keys: a.Keys, Text: a.Text, HoldKeys: a.HoldKeys, DX: a.DX, DY: a.DY, Button: a.Button, Count: a.Count}
+	if receipt.Mode == "shared" {
+		return a.sharedInput(ctx, s, w, e, &in, receipt, report)
+	}
 	if a.Action == "type" || a.Action == "key" {
 		if err := prepareKeyboard(ctx, s, w.ID, false, "", 0); err != nil {
 			return err

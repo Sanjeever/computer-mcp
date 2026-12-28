@@ -26,6 +26,8 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Work without taking the desktop
 
+Use `mode:"shared"` for Windows clicks or scrolling when brief physical pointer use is acceptable. Check `delivery` after a takeover. For strictly background work, choose semantic or background operations explicitly.
+
 For a Windows Edit or RichEdit control, `insert` replaces the selection or inserts at the caret with one background message. Use `read` to check the result. For a visual wait, scope `changed` or `stable` to a small desktop-coordinate `region` to exclude unrelated animation.
 
 Use `computer_act` with an advertised action and a live target. Use `mode:"semantic"` for a direct control invocation or `mode:"background"` for explicit Windows messages. Physical key and type use the active window. Use `space:"image"` for the selected window's last screenshot or `space:"desktop_image"` for the last desktop crop. Use `computer_app` to open an application or document. Use `computer_clipboard` for explicit text transfers. Writing replaces all formats.

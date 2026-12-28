@@ -20,6 +20,18 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 
+type PointerState struct {
+	// Current desktop pointer position.
+	Position Point
+	// System timestamp of the last input event, without key contents.
+	LastInput uint32
+}
+
+type PointerObserver interface {
+	// PointerState rejects active button presses and held modifiers.
+	PointerState() (PointerState, error)
+}
+
 func (r Rect) Valid() bool {
 	return finite(r.X) && finite(r.Y) && finite(r.Width) && finite(r.Height) && r.Width > 0 && r.Height > 0 && r.Width <= 32768 && r.Height <= 32768
 }

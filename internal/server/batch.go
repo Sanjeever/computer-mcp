@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Confirmed return to the position sampled before physical shared input.
+	PointerRestored bool `json:"pointer_restored,omitempty"`
 	// Native source selected before a visual operation.
 	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Match or saved region in native desktop coordinates.
