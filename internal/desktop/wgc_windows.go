@@ -45,6 +45,8 @@ type graphicsCapture struct {
 	crop image.Rectangle
 	// Requested maximum width.
 	width int
+	// Last completed readback. Static windows may stop producing frames.
+	last *image.RGBA
 }
 
 func closeWinRT(obj win32.Unknown) error {
@@ -190,12 +192,21 @@ func (b *winBackend) OpenWindowCapture(ctx context.Context, target Window, regio
 }
 
 func (g *graphicsCapture) Region() Rect { return g.region }
+func (g *graphicsCapture) validateWindow() error {
+	h, err := hwnd(g.target.ID)
+	if err != nil {
+		return err
+	}
+	var rect w.RECT
+	if ok, _ := w.GetWindowRect(h, &rect); ok == 0 || winRect(rect) != g.target.Bounds || w.IsIconic(h) != 0 || w.IsWindowVisible(h) == 0 {
+		return Fail("stale_target", "window changed during WGC capture")
+	}
+	return nil
+}
+
 func (g *graphicsCapture) Next(ctx context.Context) (img *image.RGBA, err error) {
 	ReportStage(ctx, "wgc_frame")
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	ticker := time.NewTicker(5 * time.Millisecond)
-	defer ticker.Stop()
+	deadline := time.Now().Add(2 * time.Second)
 	var frame *capture.IDirect3D11CaptureFrame
 	for {
 		if err = ctx.Err(); err != nil {
@@ -208,12 +219,21 @@ func (g *graphicsCapture) Next(ctx context.Context) (img *image.RGBA, err error)
 		if frame != nil {
 			break
 		}
+		// A wait already throttles polling. Only the first frame requires
+		// blocking here. Never reuse prior pixels across capture requests.
+		if g.last != nil {
+			if err := g.validateWindow(); err != nil {
+				return nil, err
+			}
+			return g.last, ctx.Err()
+		}
+		if time.Now().After(deadline) {
+			return nil, Fail("native_error", "WGC frame unavailable after 2 seconds")
+		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-deadline.C:
-			return nil, Fail("native_error", "WGC frame unavailable after 2 seconds")
-		case <-ticker.C:
+		case <-time.After(5 * time.Millisecond):
 		}
 	}
 	defer frame.Release()
@@ -226,12 +246,10 @@ func (g *graphicsCapture) Next(ctx context.Context) (img *image.RGBA, err error)
 	if err != nil {
 		return nil, err
 	}
-	h, err := hwnd(g.target.ID)
-	if err != nil {
+	if err := g.validateWindow(); err != nil {
 		return nil, err
 	}
-	var rect w.RECT
-	if ok, _ := w.GetWindowRect(h, &rect); ok == 0 || winRect(rect) != g.target.Bounds || size != g.size {
+	if size != g.size {
 		return nil, Fail("stale_target", "window changed during WGC capture")
 	}
 	surface, err := frame.Surface()
@@ -250,5 +268,9 @@ func (g *graphicsCapture) Next(ctx context.Context) (img *image.RGBA, err error)
 	}
 	defer raw.Release()
 	ReportStage(ctx, "wgc_readback")
-	return g.reader.read(ctx, win32.Cast[d3d.ID3D11Texture2D](raw), g.crop, g.width)
+	img, err = g.reader.read(ctx, win32.Cast[d3d.ID3D11Texture2D](raw), g.crop, g.width)
+	if err == nil {
+		g.last = img
+	}
+	return img, err
 }

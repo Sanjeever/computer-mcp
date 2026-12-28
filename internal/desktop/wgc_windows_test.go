@@ -59,6 +59,8 @@ func TestOffscreenWGC(t *testing.T) {
 		err error
 	}
 	ready := make(chan fixture)
+	repaint := make(chan bool)
+	painted := make(chan error)
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -109,6 +111,21 @@ func TestOffscreenWGC(t *testing.T) {
 			select {
 			case <-stop:
 				return
+			case green := <-repaint:
+				for i := range data {
+					if i%320 < 160 {
+						if green {
+							data[i] = 0xff00ff00
+						} else {
+							data[i] = 0xff0010ff
+						}
+					}
+				}
+				if ok, code := w.UpdateLayeredWindow(h, 0, nil, &w.SIZE{Cx: 320, Cy: 180}, dc, &w.POINT{}, 0, nil, w.ULW_OPAQUE); ok == 0 {
+					painted <- code
+				} else {
+					painted <- nil
+				}
 			case <-ticker.C:
 				for w.PeekMessageW(&msg, 0, 0, 0, w.PM_REMOVE) != 0 {
 					w.DispatchMessageW(&msg)
@@ -128,18 +145,54 @@ func TestOffscreenWGC(t *testing.T) {
 		{f.win.Bounds, 0, 320, 180},
 		{Rect{X: f.win.Bounds.X + 112, Y: 22, Width: 96, Height: 48}, 48, 48, 24},
 	} {
+		started := time.Now()
 		stream, err := backend.(WindowCapture).OpenWindowCapture(t.Context(), f.win, tc.region, tc.limit)
 		if err != nil {
 			t.Fatal(err)
 		}
-		img, err := stream.Next(t.Context())
-		closeErr := stream.Close()
-		if err != nil || closeErr != nil {
-			t.Fatal(err, closeErr)
-		}
-		left, right := img.RGBAAt(tc.width/4, tc.height/2), img.RGBAAt(tc.width*3/4, tc.height/2)
-		if img.Rect.Dx() != tc.width || img.Rect.Dy() != tc.height || left.R > 50 || left.B < 200 || right.R < 200 || right.B > 50 {
-			t.Fatalf("unexpected WGC image: %v left=%v right=%v", img.Rect, left, right)
-		}
+		func() {
+			defer func() {
+				if err := stream.Close(); err != nil {
+					t.Error(err)
+				}
+			}()
+			var first time.Time
+			const samples = 6
+			for i := range samples {
+				img, err := stream.Next(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i == 0 {
+					first = time.Now()
+				}
+				left, right := img.RGBAAt(tc.width/4, tc.height/2), img.RGBAAt(tc.width*3/4, tc.height/2)
+				if img.Rect.Dx() != tc.width || img.Rect.Dy() != tc.height || left.R > 50 || left.B < 200 || right.R < 200 || right.B > 50 {
+					t.Fatalf("unexpected WGC image: %v left=%v right=%v", img.Rect, left, right)
+				}
+			}
+			t.Logf("%dx%d open + first frame=%s", tc.width, tc.height, first.Sub(started))
+			for _, green := range []bool{true, false} {
+				repaint <- green
+				if err := <-painted; err != nil {
+					t.Fatal(err)
+				}
+				end := time.Now().Add(2 * time.Second)
+				for {
+					img, err := stream.Next(t.Context())
+					if err != nil {
+						t.Fatal(err)
+					}
+					left := img.RGBAAt(tc.width/4, tc.height/2)
+					if green && left.G > 200 && left.B < 50 || !green && left.B > 200 && left.G < 50 {
+						break
+					}
+					if time.Now().After(end) {
+						t.Fatalf("missing WGC update, green=%v color=%v", green, left)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+		}()
 	}
 }

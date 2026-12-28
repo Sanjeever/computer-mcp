@@ -59,6 +59,8 @@ Windows 后续观察通过前台 GUI 线程的菜单状态识别原生菜单，�
 
 ## 验证
 
+WGC 夹具在两种裁剪范围下轮询静止画面，再将蓝色区域改为绿色并复原，检查后续帧是否更新。静止时 WGC 可能不再送帧。等待期间核对窗口状态后可复用该次等待最近成功回读的画面，首帧必须来自捕获源。
+
 设置 `COMPUTER_MCP_PRIVATE_TEST=1` 后执行 `go test ./internal/desktop -run '^TestPrivateDesktopControls$' -count=1 -v`，在独立 Windows 桌面上运行 PowerShell 夹具。访问控件前核对桌面归属和进程身份，测试不切换输入桌面。下表区分原生夹具和路由测试。
 
 测试 Electron 时，将 `COMPUTER_MCP_ELECTRON` 设为独立 Electron 可执行文件的绝对路径，夹具使用本地 HTML 表单和临时配置目录。测试 Qt 时，确保 uv 可用并设置 `COMPUTER_MCP_QT_TEST=1`。首次运行可能为隔离脚本下载 PySide6 Essentials。两个夹具都验证 UIA 动作、回读和筛选查询。操作目标须属于测试专用 Windows 作业对象。

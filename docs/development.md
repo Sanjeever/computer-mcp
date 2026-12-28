@@ -59,6 +59,8 @@ Windows follow-up checks the foreground GUI thread's menu state for native menus
 
 ## Verification
 
+The WGC fixture polls a still frame, repaints blue to green and back, and checks the subsequent frames for both crops. WGC may stop emitting frames for static content. A wait can reuse its last completed readback after checking the source window. The first sample must arrive from the producer.
+
 Set `COMPUTER_MCP_PRIVATE_TEST=1` and run `go test ./internal/desktop -run '^TestPrivateDesktopControls$' -count=1 -v` to run the PowerShell fixtures on their own Windows desktop. This test verifies desktop membership and process identity before accessing controls. It never switches the input desktop. The coverage below distinguishes native fixtures from routing tests.
 
 To include Electron, set `COMPUTER_MCP_ELECTRON` to an absolute path to a standalone Electron executable. The fixture uses a local HTML form and temporary profile. For Qt, set `COMPUTER_MCP_QT_TEST=1` with uv available. The first run may download PySide6 Essentials for the isolated script. Both fixtures use the same UIA actions, readback and filtered queries. Only processes in the test's Windows job are eligible.
