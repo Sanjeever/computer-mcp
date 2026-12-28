@@ -111,8 +111,11 @@ func captureItem(h w.HWND) (*capture.IGraphicsCaptureItem, error) {
 }
 
 func graphicsBounds(h w.HWND, target Rect, size graphics.SizeInt32) (Rect, error) {
-	if size.Width <= 0 || size.Height <= 0 || int64(size.Width)*int64(size.Height) > 40_000_000 {
-		return Rect{}, Fail("invalid_argument", "invalid WGC frame size")
+	if size.Width <= 0 || size.Height <= 0 {
+		return Rect{}, Fail("native_error", fmt.Sprintf("WGC returned an empty frame size (%dx%d)", size.Width, size.Height))
+	}
+	if int64(size.Width)*int64(size.Height) > 40_000_000 {
+		return Rect{}, Fail("invalid_argument", "WGC frame exceeds 40 million pixels")
 	}
 	if target.Width == float64(size.Width) && target.Height == float64(size.Height) {
 		return target, nil

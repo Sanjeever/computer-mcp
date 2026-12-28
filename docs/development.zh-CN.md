@@ -57,6 +57,8 @@ Windows 后续观察通过前台 GUI 线程的菜单状态识别原生菜单，�
 
 ## 验证
 
+Windows 设置 `COMPUTER_MCP_OFFSCREEN_WGC=1` 并运行 `go test ./internal/desktop -run '^TestOffscreenWGC$' -count=1`，可验证真实 WGC 帧，无需捕获显示器。测试在虚拟屏幕外放置不激活的分层窗口，核对原始尺寸和裁剪缩放后的两种颜色。缺少桌面合成的独立桌面可能无法获得 WGC 帧。默认 WARP 测试覆盖 D3D11 纹理回读和 WinRT 帧池创建。DXGI 显示器取帧由需显式启用的交互测试 `TestNativeWindowsGPUCapture` 覆盖。
+
 Windows 下运行 `go test ./internal/desktop ./internal/server -run '^$' -bench 'BenchmarkWindowPixels|BenchmarkVisualCompare' -benchmem -cpu=1` 测量合成 1080p 图像转换和帧比较，不含 PrintWindow 和 MCP 传输时间。默认测试通过隐藏的 Edit 和 RichEdit 控件验证原生选区替换。交互捕获测试仍需显式启用。
 
 启动器冒烟测试核对默认的八个工具。基于快照的原生测试显式使用 `--tools all`。修改工具注册或迁移动作时验证两套接口。
