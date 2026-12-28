@@ -53,6 +53,8 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	// Native source selected before a visual operation.
+	CaptureEngine string `json:"capture_engine,omitempty"`
 	// Match or saved region in native desktop coordinates.
 	Template *templateResult `json:"template,omitempty"`
 	// Native RGB sample or matching pixel information.

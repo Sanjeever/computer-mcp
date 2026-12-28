@@ -44,7 +44,7 @@ func annotate(data []byte, r searchResult) ([]byte, error) {
 	label := font.Drawer{Dst: img, Src: image.White, Face: basicfont.Face7x13}
 	fill := image.NewUniform(color.RGBA{15, 55, 170, 255})
 	var occupied []image.Rectangle
-	w := r.Window.Bounds
+	w := *r.Region
 	sx, sy := float64(r.ImageWidth)/w.Width, float64(r.ImageHeight)/w.Height
 	for i := range r.Matches {
 		e := &r.Matches[i]

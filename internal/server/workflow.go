@@ -142,6 +142,13 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 	// Once found, keep polling this exact window even if focus or title changes.
 	a.WindowSelector = WindowSelector{WindowID: w.ID}
 	result.WindowID = w.ID
+	if a.CaptureEngine != "" {
+		a.CaptureEngine, err = selectCaptureEngine(s.backend, a.CaptureEngine, &w, false)
+		if err != nil {
+			return false, err
+		}
+		result.CaptureEngine = a.CaptureEngine
+	}
 	switch a.Until {
 	case "image":
 		err := a.inspectTemplate(ctx, s, w, result, frame)
@@ -173,7 +180,7 @@ func (a *Step) poll(ctx context.Context, s *state, result *batchStepResult, fram
 				return false, desktop.Fail("invalid_argument", "wait region outside window")
 			}
 		}
-		if a.CaptureEngine != "" {
+		if gpuCapture(a.CaptureEngine) {
 			if err := frame.open(ctx, s.backend, a.CaptureEngine, w, region, 640); err != nil {
 				return false, err
 			}

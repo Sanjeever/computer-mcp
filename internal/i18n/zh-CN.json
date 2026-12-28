@@ -1,7 +1,7 @@
 {
   "visual_diff": "Windows 纯图像比较。首次返回基准全图，之后返回带上下文的变化区域，未变化时不附图。使用返回裁剪图内的坐标。不要同时设置 OCR、放大或控件筛选。",
   "template_id": "Windows 的 save_template 在内存中保存最大 256×256 的命名裁剪区。find_image、等待 image、click、move、scroll 可使用该编号按原比例查找。输入需要唯一匹配。",
-  "capture_engine": "Windows 的 wgc 捕获单个应用窗口，dxgi 捕获单个未旋转显示器的可见画面。DXGI 观察传 desktop=true 或使用 capture_mode=screen 截图。两者也可用于截图步骤、视觉等待和颜色查询。省略时沿用默认捕获方式。",
+  "capture_engine": "Windows 的 auto 对已知合成窗口类选择 wgc，其他窗口用 print_window，可见屏幕观察用 gdi。显式 dxgi 采样单个未旋转的显示器。编号搜索和 OCR 目标可用 wgc、print_window 或 auto。失败不会换源重试。",
   "act_region": "截图、视觉等待和 find_color 可指定窗口内的桌面坐标裁剪区。颜色查询使用整像素。",
   "color": "Windows find_color 或等待 color 使用 #RRGGBB 匹配窗口原始像素。",
   "tolerance": "RGB 各通道允许的最大绝对差，范围 0 到 255，默认 0 表示精确匹配。",

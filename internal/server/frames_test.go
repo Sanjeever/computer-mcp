@@ -120,3 +120,35 @@ func TestDisplayEngineScope(t *testing.T) {
 		t.Fatal("unexpected fallback", r.err)
 	}
 }
+
+func TestAutomaticCaptureSelection(t *testing.T) {
+	s, f := setup()
+	b := &frameDesktop{fakeDesktop: f, stream: &fixtureStream{}}
+	s.backend = b
+	for _, tc := range []struct{ class, engine string }{
+		{"Chrome_WidgetWin_1", "wgc"}, {"Qt69QWindowIcon", "wgc"}, {"HwndWrapper[test]", "wgc"}, {"ApplicationFrameWindow", "wgc"},
+		{"WindowsForms10.Window.8.app", "print_window"}, {"#32770", "print_window"}, {"Other", "print_window"},
+	} {
+		f.windows[0].ClassName = tc.class
+		r := observe(t.Context(), s, ObserveArgs{ScreenshotOnly: true, CaptureEngine: "auto"})
+		if r.err != nil || s.snapshot.CaptureEngine != tc.engine || s.snapshot.CaptureMode != "window" {
+			t.Fatalf("%s: %+v %v", tc.class, s.snapshot, r.err)
+		}
+	}
+	f.windows[0].ClassName = "Chrome_WidgetWin_1"
+	r := find(t.Context(), s, FindArgs{Annotate: true, CaptureEngine: "auto"})
+	if r.err != nil || r.value.(searchResult).Region.X != -92 || r.value.(searchResult).CaptureEngine != "wgc" {
+		t.Fatal(r.err)
+	}
+	b.stream.err = errors.New("no GPU")
+	f.captureMode = ""
+	r = observe(t.Context(), s, ObserveArgs{VisualDiff: true, CaptureEngine: "auto"})
+	if !errors.Is(r.err, b.stream.err) || f.captureMode != "" {
+		t.Fatal("silent fallback", r.err)
+	}
+	s.backend = &transitionDesktop{fakeDesktop: f}
+	r = observe(t.Context(), s, ObserveArgs{ScreenshotOnly: true, CaptureMode: "screen", CaptureEngine: "auto"})
+	if r.err != nil || s.snapshot.CaptureEngine != "gdi" || f.captureMode != "screen" {
+		t.Fatal(r.err)
+	}
+}

@@ -1,7 +1,7 @@
 {
   "visual_diff": "Windows image-only comparison. First call returns a baseline. Later calls return a padded change crop or no image when unchanged. Use coordinates in the returned crop. Omit OCR, scale and control filters.",
   "template_id": "Windows save_template stores a named crop up to 256x256 in memory. Use its ID for find_image, wait until image, click, move or scroll. Match at the original scale. Only a unique match allows input.",
-  "capture_engine": "Windows wgc captures one application window. dxgi samples the visible screen on one unrotated display. Use desktop=true or capture_mode=screen for DXGI observations. Also available for screenshot steps, visual waits and color queries. Omit for the default capture path.",
+  "capture_engine": "Windows auto chooses wgc for known composited window classes, print_window for other windows, or gdi for visible screen observations. Explicit dxgi samples one unrotated display. Use wgc, print_window or auto for annotated searches and OCR targets. No retry with another source.",
   "act_region": "Optional desktop-coordinate crop inside the window for screenshots, visual waits or find_color. Use whole pixels for colors.",
   "color": "Windows find_color or wait until color. Use #RRGGBB to match native window pixels.",
   "tolerance": "Maximum absolute difference per RGB channel, 0..255. Default 0 for exact matching.",

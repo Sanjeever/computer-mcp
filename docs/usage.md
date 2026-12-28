@@ -83,6 +83,8 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+Use `capture_engine:"auto"` on Windows to select a source before capture. Known Chromium/Electron, WPF, Qt, WinUI and game window classes use WGC. Other windows use PrintWindow. Visible screen observations use GDI, including multi-display regions. You can explicitly select `wgc`, `print_window`, `gdi` or `dxgi` for the corresponding source. Selection uses class hints and never retries another engine. The resolved engine is reported in the observation or visual step. Omitting the option retains the original capture behavior. Window engines also work with `computer_find` when `annotate:true` and with `ocr_text` targets.
+
 On Windows, repeat `computer_observe({"window_id":"…","visual_diff":true})` or use `desktop:true` for the screen. This image-only mode excludes OCR, magnification and control filters. The first result is a `baseline`. Later results compare sampled RGB pixels before JPEG compression. `changed` returns the bounding crop with 12 pixels of surrounding context. `unchanged` returns no image. Use the returned crop's own coordinates for input. When no image arrives, a live image action still uses the last image actually sent.
 
 The `visual_diff` object includes the previous visual snapshot ID, full region and dimensions, changed pixel count and fraction (0–1). `change_bounds` and `image_bounds` locate the change and the JPEG in the full sampled image. The outer `region` maps the returned JPEG to the desktop. The session retains up to four baselines totaling at most 32 MiB in memory. A different source, geometry or sampled size, or eviction, starts a new baseline. A normal screenshot does not advance the comparison.

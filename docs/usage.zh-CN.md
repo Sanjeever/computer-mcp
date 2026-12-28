@@ -89,6 +89,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+Windows 可用 `capture_engine:"auto"` 在捕获前选源。已识别的 Chromium/Electron、WPF、Qt、WinUI 和游戏窗口类使用 WGC，其他窗口使用 PrintWindow。可见屏幕观察使用 GDI，支持跨屏区域。也可按来源显式指定 `wgc`、`print_window`、`gdi` 或 `dxgi`。自动选择依据窗口类提示，失败不会换源重试。观察结果或视觉步骤会报告实际使用的引擎。省略该选项时沿用原有捕获行为。`computer_find` 设置 `annotate:true` 时及 `ocr_text` 定位时也可指定窗口引擎。
+
 Windows 可重复调用 `computer_observe({"window_id":"…","visual_diff":true})`，或用 `desktop:true` 比较桌面。该模式只比较图片，不与 OCR、放大或控件筛选组合。首次返回 `baseline` 全图。之后比较 JPEG 编码前的采样 RGB 像素。`changed` 返回变化范围及周围 12 像素，`unchanged` 不附图。输入时直接使用返回裁剪图的坐标。无新图时，实时图片操作仍沿用最近实际返回的图片。
 
 `visual_diff` 对象包含上一次视觉快照 ID、完整区域和尺寸、变化像素数和比例（0 到 1）。`change_bounds` 和 `image_bounds` 表示变化和 JPEG 在完整采样图中的位置，外层 `region` 将返回图片映射到桌面。会话在内存中保留最多四份基准，总计不超过 32 MiB。来源、几何位置、采样尺寸改变或基准被淘汰时重新返回全图。普通截图不会推进比较基准。

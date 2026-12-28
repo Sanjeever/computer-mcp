@@ -602,13 +602,21 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 	}
 	switch a.CaptureEngine {
 	case "":
+	case "auto":
+		if !a.Desktop && !a.Screenshot {
+			return invalid("auto requires a screenshot")
+		}
+	case "gdi":
+		if !a.Desktop && (a.CaptureMode != "screen" || !a.Screenshot) {
+			return invalid("gdi requires desktop=true or a screen screenshot")
+		}
 	case "dxgi":
 		if !a.Desktop && (a.CaptureMode != "screen" || !a.Screenshot) {
 			return invalid("dxgi requires desktop=true or a screen screenshot")
 		}
-	case "wgc":
+	case "wgc", "print_window":
 		if a.Desktop || a.CaptureMode == "screen" || !a.Screenshot {
-			return invalid("wgc requires a window screenshot")
+			return invalid("wgc and print_window require a window screenshot")
 		}
 	default:
 		return invalid("unknown capture_engine")
@@ -696,13 +704,17 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if !intersects {
 			return invalid("region is outside active displays")
 		}
+		a.CaptureEngine, err = selectCaptureEngine(s.backend, a.CaptureEngine, nil, true)
+		if err != nil {
+			return response{err: err}
+		}
 		if a.VisualDiff {
 			a.CaptureMode = "screen"
 			return s.visualObservation(ctx, a, nil, region, status.Displays)
 		}
 		desktop.ReportStage(ctx, "capture")
 		var capture desktop.Capture
-		if a.CaptureEngine != "" {
+		if gpuCapture(a.CaptureEngine) {
 			capture, region, err = captureFrame(ctx, s.backend, a.CaptureEngine, nil, region, a.MaxWidth)
 		} else {
 			capture, err = s.backend.Capture(ctx, region, a.MaxWidth)
@@ -757,7 +769,7 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		return invalid("window has no visible bounds")
 	}
 	if w.Menu && a.Screenshot {
-		if a.CaptureMode == "window" {
+		if a.CaptureMode == "window" || a.CaptureEngine == "wgc" || a.CaptureEngine == "print_window" {
 			return invalid("menu screenshots require capture_mode=screen")
 		}
 		if hasSemanticFilters {
@@ -772,6 +784,13 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if !rectWithin(region, w.Bounds) {
 			return invalid(fmt.Sprintf("region %+v is outside window bounds %+v; use desktop coordinates", region, w.Bounds))
 		}
+	}
+	if a.Screenshot {
+		engine, err := selectCaptureEngine(s.backend, a.CaptureEngine, &w, a.CaptureMode == "screen")
+		if err != nil {
+			return response{err: err}
+		}
+		a.CaptureEngine = engine
 	}
 	if a.VisualDiff {
 		if w.Menu {
@@ -836,9 +855,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		if a.CaptureMode == "" {
 			a.CaptureMode = "window"
 		}
-		if a.CaptureEngine != "" {
+		snap.CaptureEngine = a.CaptureEngine
+		if gpuCapture(a.CaptureEngine) {
 			capture, snap.Region, err = captureFrame(ctx, s.backend, a.CaptureEngine, &w, region, a.MaxWidth)
-			snap.CaptureEngine = a.CaptureEngine
 		} else if a.CaptureMode == "window" {
 			capture, err = s.backend.CaptureWindow(ctx, w, region, a.MaxWidth)
 		} else {

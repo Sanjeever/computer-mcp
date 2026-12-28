@@ -91,9 +91,9 @@ func (a Step) validate() error {
 		}
 	}
 	if a.CaptureEngine != "" {
-		visual := template || a.Action == "screenshot" || a.Action == "pixel" || a.Action == "find_color" || a.Until == "color" || a.Until == "changed" || a.Until == "stable"
-		if !visual || (a.CaptureEngine != "dxgi" && a.CaptureEngine != "wgc") {
-			return bad("use dxgi or wgc on a visual step")
+		visual := template || a.OCRText != "" && a.CaptureEngine != "dxgi" || a.Action == "screenshot" || a.Action == "pixel" || a.Action == "find_color" || a.Until == "color" || a.Until == "changed" || a.Until == "stable"
+		if !visual || !slices.Contains([]string{"auto", "print_window", "dxgi", "wgc"}, a.CaptureEngine) {
+			return bad("use auto, print_window, dxgi or wgc on a visual step")
 		}
 	}
 	if a.OCRText != "" {
@@ -329,6 +329,13 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return err
 	}
 	receipt.WindowID = w.ID
+	if a.CaptureEngine != "" {
+		a.CaptureEngine, err = selectCaptureEngine(s.backend, a.CaptureEngine, &w, false)
+		if err != nil {
+			return err
+		}
+		receipt.CaptureEngine = a.CaptureEngine
+	}
 	if a.TemplateID != "" {
 		if err := a.inspectTemplate(ctx, s, w, receipt, nil); err != nil {
 			return err
@@ -359,7 +366,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return a.inspectColor(ctx, s, w, receipt, nil)
 	}
 	if a.OCRText != "" {
-		point, err := locateOCR(ctx, s, w, a.OCRText)
+		point, err := locateOCR(ctx, s, w, a.OCRText, a.CaptureEngine)
 		if err != nil {
 			return err
 		}

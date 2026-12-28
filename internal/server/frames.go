@@ -4,9 +4,43 @@ import (
 	"context"
 	"errors"
 	"image"
+	"strings"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
+
+// Select the source before capture. Screen requests must never turn into
+// window captures (or vice versa), even when a driver rejects the request.
+func selectCaptureEngine(b desktop.Backend, requested string, w *desktop.Window, screen bool) (string, error) {
+	if requested == "" || requested == "wgc" || requested == "dxgi" {
+		return requested, nil
+	}
+	if screen {
+		if _, ok := b.(desktop.ScreenSampler); !ok {
+			return "", desktop.Fail("unsupported_operation", "Windows screen capture")
+		}
+		return "gdi", nil
+	}
+	if _, ok := b.(desktop.WindowSampler); !ok {
+		if _, gpu := b.(desktop.WindowCapture); !gpu {
+			return "", desktop.Fail("unsupported_operation", "Windows window capture")
+		}
+	}
+	if requested == "auto" && w != nil {
+		kind, _ := pointerStrategy(w.ClassName, "")
+		switch kind {
+		case "chromium", "qt", "wpf", "game":
+			return "wgc", nil
+		}
+		switch strings.ToLower(w.ClassName) {
+		case "applicationframewindow", "windows.ui.core.corewindow", "winuidesktopwin32windowclass":
+			return "wgc", nil
+		}
+	}
+	return "print_window", nil
+}
+
+func gpuCapture(engine string) bool { return engine == "wgc" || engine == "dxgi" }
 
 func openFrames(ctx context.Context, b desktop.Backend, engine string, w *desktop.Window, region desktop.Rect, width int) (desktop.FrameStream, error) {
 	switch engine {
@@ -56,7 +90,7 @@ func (v *visualWatch) close(err *error) {
 }
 
 func (a Step) inspectPixels(ctx context.Context, b desktop.Backend, w desktop.Window, region desktop.Rect, watch *visualWatch, visit func(*image.RGBA, desktop.Rect)) (err error) {
-	if a.CaptureEngine == "" {
+	if !gpuCapture(a.CaptureEngine) {
 		sampler, ok := b.(desktop.WindowSampler)
 		if !ok {
 			return desktop.Fail("unsupported_operation", "native Windows pixel sampling")

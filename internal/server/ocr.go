@@ -7,8 +7,8 @@ import (
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
 
-func locateOCR(ctx context.Context, s *state, w desktop.Window, text string) (desktop.Point, error) {
-	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, OCR: true}, &w)
+func locateOCR(ctx context.Context, s *state, w desktop.Window, text, engine string) (desktop.Point, error) {
+	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, OCR: true, CaptureEngine: engine}, &w)
 	if r.err != nil {
 		return desktop.Point{}, r.err
 	}

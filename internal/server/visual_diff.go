@@ -175,7 +175,7 @@ func (s *state) visualObservation(ctx context.Context, a ObserveArgs, w *desktop
 	var err error
 	desktop.ReportStage(ctx, "capture")
 	switch {
-	case a.CaptureEngine != "":
+	case gpuCapture(a.CaptureEngine):
 		stream, openErr := openFrames(ctx, s.backend, a.CaptureEngine, w, region, a.MaxWidth)
 		if openErr != nil {
 			return response{err: openErr}

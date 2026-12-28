@@ -60,6 +60,8 @@ type FindArgs struct {
 	MaxElements int `json:"max_elements,omitempty"`
 	// Overlay search numbers on an additional copy of the window image.
 	Annotate bool `json:"annotate,omitempty"`
+	// Window capture source for annotated searches.
+	CaptureEngine string `json:"capture_engine,omitempty"`
 }
 
 type foundControl struct {
@@ -71,6 +73,10 @@ type foundControl struct {
 }
 
 type searchResult struct {
+	// Actual capture source when explicitly selected.
+	CaptureEngine string `json:"capture_engine,omitempty"`
+	// Desktop bounds represented by the numbered image.
+	Region *desktop.Rect `json:"region,omitempty"`
 	// Window that supplied the controls.
 	Window desktop.Window `json:"window"`
 	// Matching controls in native traversal order.
@@ -153,12 +159,17 @@ func search(ctx context.Context, s *state, a FindArgs) (searchResult, error) {
 	if filter == "" {
 		filter = t.Name
 	}
-	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, Role: t.Role, Text: filter, AutomationID: t.AutomationID, MaxElements: a.MaxElements, Screenshot: a.Annotate}, &w)
+	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, Role: t.Role, Text: filter, AutomationID: t.AutomationID, MaxElements: a.MaxElements, Screenshot: a.Annotate, CaptureEngine: a.CaptureEngine}, &w)
 	if r.err != nil {
 		return searchResult{}, r.err
 	}
 	snap := r.value.(*Snapshot)
 	out := searchResult{Window: w, Matches: []foundControl{}, Truncated: snap.Truncated, image: r.image, ImageWidth: snap.ImageWidth, ImageHeight: snap.ImageHeight}
+	if a.Annotate {
+		region := snap.Region
+		out.Region = &region
+		out.CaptureEngine = snap.CaptureEngine
+	}
 	for _, e := range snap.Elements {
 		if !snap.Scope.Includes(e) || t.Name != "" && e.Name != t.Name {
 			continue
