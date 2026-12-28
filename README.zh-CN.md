@@ -54,7 +54,7 @@ macOS 在系统设置中为显示的宿主或可执行程序授予**辅助功能
 
 用 `computer_find` 按名称或角色定位控件。用 `computer_act` 执行单步操作，或用 `computer_run` 跨窗口组合控件操作、键盘、指针输入、条件等待和截图检查点。
 
-默认提供八个工具。**从 1.x 升级时**，若脚本调用 `computer_click`、`computer_batch` 等快照工具，请在启动参数末尾添加 `"--tools", "all"`。启动器包附带可选的 [Computer MCP Skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp)。
+默认提供八个工具。**从 1.2 或更早版本升级时**，若脚本调用 `computer_click`、`computer_batch` 等快照工具，请在启动参数末尾添加 `"--tools", "all"`。启动器包附带可选的 [Computer MCP Skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp)。
 
 用 `computer_status` 检查权限与能力，`computer_app` 打开资源，`computer_window` 管理窗口，`computer_observe` 观察界面，`computer_clipboard` 显式传递文本。Windows OCR 可配置本机 Tesseract 可执行文件。[工具说明](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.zh-CN.md#工具)
 

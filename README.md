@@ -50,7 +50,7 @@ On macOS, grant the host or executable shown by System Settings **Accessibility*
 
 Start with `computer_find` to locate controls by name or role. Use `computer_act` for one live action or `computer_run` to combine control actions, keyboard, pointer input, waits and screenshot checkpoints across windows.
 
-The default tool set has eight tools. **Upgrading from 1.x?** Append `"--tools", "all"` to the launch arguments for scripts that call `computer_click`, `computer_batch` or other snapshot tools. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) ships in the launcher package.
+The default tool set has eight tools. **Upgrading from 1.2 or earlier?** Append `"--tools", "all"` to the launch arguments for scripts that call `computer_click`, `computer_batch` or other snapshot tools. The optional [Computer MCP skill](https://github.com/Sanjeever/computer-mcp/tree/main/skills/computer-mcp) ships in the launcher package.
 
 Check access with `computer_status`, open resources with `computer_app`, manage windows with `computer_window` and inspect them with `computer_observe`. Use `computer_clipboard` for explicit text transfers. Windows OCR accepts an optional local Tesseract executable. [Tool reference](https://github.com/Sanjeever/computer-mcp/blob/main/docs/usage.md#tools)
 
