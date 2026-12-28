@@ -58,12 +58,16 @@ type FindArgs struct {
 	Target Target `json:"target,omitempty"`
 	// Maximum number of matching controls.
 	MaxElements int `json:"max_elements,omitempty"`
+	// Overlay search numbers on an additional copy of the window image.
+	Annotate bool `json:"annotate,omitempty"`
 }
 
 type foundControl struct {
 	desktop.Element
 	// Session-local selector number.
 	Ref int `json:"ref"`
+	// Top-left badge position in the annotated image when placed.
+	Badge *desktop.Point `json:"badge,omitempty"`
 }
 
 type searchResult struct {
@@ -73,6 +77,11 @@ type searchResult struct {
 	Matches []foundControl `json:"matches"`
 	// More controls may exist outside the traversal budget.
 	Truncated bool `json:"truncated"`
+	// Pixel dimensions of both returned images.
+	ImageWidth  int `json:"image_width,omitempty"`
+	ImageHeight int `json:"image_height,omitempty"`
+	// Only retained until the two response images are assembled.
+	image []byte
 }
 
 // Keep Go values only. A traversal invalidates the backend's retained AX/UIA objects.
@@ -144,12 +153,12 @@ func search(ctx context.Context, s *state, a FindArgs) (searchResult, error) {
 	if filter == "" {
 		filter = t.Name
 	}
-	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, Role: t.Role, Text: filter, AutomationID: t.AutomationID, MaxElements: a.MaxElements}, &w)
+	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, Role: t.Role, Text: filter, AutomationID: t.AutomationID, MaxElements: a.MaxElements, Screenshot: a.Annotate}, &w)
 	if r.err != nil {
 		return searchResult{}, r.err
 	}
 	snap := r.value.(*Snapshot)
-	out := searchResult{Window: w, Matches: []foundControl{}, Truncated: snap.Truncated}
+	out := searchResult{Window: w, Matches: []foundControl{}, Truncated: snap.Truncated, image: r.image, ImageWidth: snap.ImageWidth, ImageHeight: snap.ImageHeight}
 	for _, e := range snap.Elements {
 		if !snap.Scope.Includes(e) || t.Name != "" && e.Name != t.Name {
 			continue
@@ -172,8 +181,14 @@ func find(ctx context.Context, s *state, a FindArgs) response {
 	if err != nil {
 		return response{err: err}
 	}
+	original := r.image
+	r.image = nil
 	if a.Target.Ref == 0 {
 		s.searches.remember(r)
 	}
-	return response{value: r}
+	if !a.Annotate {
+		return response{value: r}
+	}
+	marked, err := annotate(original, r)
+	return response{value: r, image: marked, original: original, err: err}
 }

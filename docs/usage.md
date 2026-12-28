@@ -62,6 +62,8 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+Use `computer_find({"annotate":true})` for a numbered JPEG followed by its unmodified original. Up to 64 non-overlapping badges are shown. Use `target.ref` to act. The optional `badge` position is the label origin. To magnify fine details, request a screenshot region with `scale` 2, 3 or 4 in `computer_observe`. The region is scaled after capture and before OCR. Output is limited to 2560 pixels per side. Use the enlarged image coordinates directly.
+
 Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write","text":"Ada"}` to replace **all clipboard formats** with text. The limit is 1 MiB of UTF-8. A failed write after clearing can leave the clipboard empty. Paste separately with a key chord. The server does not restore previous contents.
 
 ### Live workflows

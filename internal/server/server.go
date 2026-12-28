@@ -154,6 +154,9 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		if len(r.image) > 0 {
 			result.Content = append(result.Content, &mcp.ImageContent{Data: r.image, MIMEType: "image/jpeg"})
 		}
+		if len(r.original) > 0 {
+			result.Content = append(result.Content, &mcp.ImageContent{Data: r.original, MIMEType: "image/jpeg"})
+		}
 		if len(transitionImage) > 0 {
 			result.Content = append(result.Content, &mcp.ImageContent{Data: transitionImage, MIMEType: "image/jpeg"})
 		}

@@ -1,4 +1,6 @@
 {
+  "annotate": "返回编号窗口 JPEG 和未标记原图。用 target.ref 操作控件。badge 坐标表示标签位置，不能用作点击目标。",
+  "scale": "在 OCR 前将指定截图区域放大 2、3 或 4 倍，输出每边最多 2560 像素。",
   "computer_clipboard": "读取或替换系统剪贴板文本。写入会替换现有全部格式。另用快捷键粘贴到焦点所在的应用。",
   "clipboard_no_text": "剪贴板中没有纯文本。",
   "clipboard_too_large": "剪贴板文本超过 1 MiB。",

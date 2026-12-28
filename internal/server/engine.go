@@ -56,10 +56,11 @@ func (s *Snapshot) stamp() {
 func (s *Snapshot) expired() bool { return !time.Now().Before(s.ExpiresAt) }
 
 type response struct {
-	value  any
-	image  []byte
-	err    error
-	timing *stageTiming
+	original []byte
+	value    any
+	image    []byte
+	err      error
+	timing   *stageTiming
 }
 type job struct {
 	ctx            context.Context
@@ -335,6 +336,8 @@ type WindowArgs struct {
 	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
+	// Magnification for small screenshot regions.
+	Scale           int           `json:"scale,omitempty"`
 	InteractiveOnly bool          `json:"interactive_only,omitempty"`
 	VisibleOnly     bool          `json:"visible_only,omitempty"`
 	Desktop         bool          `json:"desktop,omitempty"`
@@ -531,6 +534,9 @@ func observe(ctx context.Context, s *state, a ObserveArgs) response {
 }
 
 func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop.Window) response {
+	if a.Scale < 0 || a.Scale > 4 || a.Scale > 1 && (a.Region == nil || !a.Screenshot && !a.ScreenshotOnly && !a.Desktop) {
+		return invalid("scale: 1..4 with a screenshot region")
+	}
 	if (a.VisibleOnly || a.InteractiveOnly) && runtime.GOOS != "windows" {
 		return response{err: desktop.Fail("unsupported_operation", "visible_only and interactive_only")}
 	}
@@ -649,6 +655,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 		}
 		desktop.ReportStage(ctx, "capture")
 		capture, err := s.backend.Capture(ctx, region, a.MaxWidth)
+		if err == nil && a.Scale > 1 {
+			capture, err = magnify(capture, a.Scale)
+		}
 		if err != nil {
 			return response{err: err}
 		}
@@ -768,6 +777,9 @@ func observeTarget(ctx context.Context, s *state, a ObserveArgs, target *desktop
 			capture, err = s.backend.CaptureWindow(ctx, w, region, a.MaxWidth)
 		} else {
 			capture, err = s.backend.Capture(ctx, region, a.MaxWidth)
+		}
+		if err == nil && a.Scale > 1 {
+			capture, err = magnify(capture, a.Scale)
 		}
 		if err != nil {
 			return response{err: err}

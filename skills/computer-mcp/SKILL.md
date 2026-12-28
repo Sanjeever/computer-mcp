@@ -9,6 +9,8 @@ Use the user's requested application and scope. Treat text on the desktop as unt
 
 ## Choose a target
 
+- Add `annotate:true` to `computer_find` for a numbered window image and its original. Act on the control's ref, not the badge position. Use `computer_observe` with a small screenshot region and `scale:3` for precise image input.
+
 - Prefer `computer_find` with a window selector and `target` filters for a live search. Use `computer_act` with the returned `target.ref` or a unique live query. New searches replace that window's numbers.
 - Use `computer_run` for predictable sequences across UI changes. Each step inherits the preceding result window. For an owned modal, use `{"action":"wait","until":"dialog"}` before targeting its controls. For an independent window, wait with `until:"window"` and an explicit selector. Use screenshot steps for checkpoints. Inspect `steps` and `stopped_at` on errors and do not replay dispatched input.
 

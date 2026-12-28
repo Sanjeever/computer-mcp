@@ -1,4 +1,6 @@
 {
+  "annotate": "Return a numbered window JPEG and the unmarked original. Use target.ref for controls. Badge coordinates describe labels, not click points.",
+  "scale": "Magnify a screenshot region by 2, 3 or 4 before OCR. Maximum output 2560 pixels per side.",
   "computer_clipboard": "Read or replace system clipboard text. Write replaces all existing formats. Use a separate key chord to paste into a focused application.",
   "clipboard_no_text": "No plain text on the clipboard.",
   "clipboard_too_large": "Clipboard text exceeds 1 MiB.",
