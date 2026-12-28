@@ -62,6 +62,11 @@ On Windows, run in the target user's interactive session. `computer_status` repo
 
 ## Tools
 
+Use `computer_act({"action":"click","target":{"name":"Save","role":"button"}})` or `{"action":"fill","target":{"ref":2},"value":"Ada"}` without a snapshot ID. A live query must have one unambiguous match. Use a window selector as in `computer_find`. A ref supplies its own window. The response includes `steps[0]` with window ID, mode and delivery. Add `observe_after:{"screenshot":true}` for a fresh tree and JPEG.
+
+- `auto` chooses semantic invoke for a plain click when advertised, physical input for other pointer operations and Windows background messages for targeted key or type. No target on key/type means physical input at the current focus. Override with `semantic`, `physical` or Windows `background`. No retries. Use `activate` explicitly to change focus.
+- Use any advertised control action, `fill` for set_value, or click, move, scroll, drag, key and type. Pass `point` instead of target for coordinates, or `path` for drag. The default space is window-relative. `normalized` uses [0,1) per axis, `screen` uses desktop coordinates and `image` uses the last observation's image. Points must fall in the selected window.
+
 Use `computer_find({"by_app":"Notepad","target":{"name":"Save","role":"button"}})` to search a unique window or omit the window selector for the active one. Combine exact name, role, Windows automation ID and a case-sensitive text substring. The traversal budget (`max_elements`, default 200, maximum 1000) applies before exact name matching. Check `truncated` on incomplete searches.
 
 Pass `{"target":{"ref":1}}` with a returned number to look up the control again, even after input or observing other windows. Each new numbered search replaces that window's numbers. The session retains eight windows. Windows checks runtime identity. macOS can rebind a unique named role after AX IDs change. A search replaces the legacy actionable snapshot.

@@ -58,7 +58,8 @@ try {
   child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
   const tools = await request("tools/list", {});
   const listed = tools.tools as { name: string }[];
-  assert.equal(listed.length, 15);
+  assert.equal(listed.length, 16);
+  assert.ok(listed.some((tool) => tool.name === "computer_act"));
   assert.ok(listed.some((tool) => tool.name === "computer_find"));
   assert.ok(listed.some((tool) => tool.name === "computer_background"));
   assert.ok(listed.some((tool) => tool.name === "computer_read"));

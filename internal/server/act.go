@@ -1,0 +1,372 @@
+package server
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/Sanjeever/computer-mcp/internal/desktop"
+)
+
+type Step struct {
+	WindowSelector
+	// Operation to perform.
+	Action string `json:"action"`
+	// Current control selector or saved search number.
+	Target Target `json:"target,omitempty"`
+	// Route chosen before dispatch.
+	Mode string `json:"mode,omitempty"`
+	// Replacement text, option or range value.
+	Value *string `json:"value,omitempty"`
+	// Text inserted at the caret.
+	Text string `json:"text,omitempty"`
+	// Keyboard chord in press order.
+	Keys []string `json:"keys,omitempty"`
+	// Pointer location in the requested coordinate space.
+	Point *desktop.Point `json:"point,omitempty"`
+	// Window pixels/points, normalized fraction, screen or image.
+	Space string `json:"space,omitempty"`
+	// Mouse button.
+	Button string `json:"button,omitempty"`
+	// Click count.
+	Count int `json:"count,omitempty"`
+	// Horizontal wheel delta.
+	DX int `json:"delta_x,omitempty"`
+	// Vertical wheel delta.
+	DY int `json:"delta_y,omitempty"`
+	// Modifiers held during physical mouse input.
+	HoldKeys []string `json:"hold_keys,omitempty"`
+	// Drag vertices.
+	Path []desktop.Point `json:"path,omitempty"`
+	// Drag duration.
+	Duration int `json:"duration_ms,omitempty"`
+}
+
+type ActArgs struct {
+	Step
+	// Request a fresh observation after this action.
+	ObserveAfter *ActionObservation `json:"observe_after,omitempty"`
+}
+
+func (a Step) validate() error {
+	bad := func(detail string) error { return desktop.Fail("invalid_argument", detail) }
+	if err := a.Target.validate(); err != nil {
+		return err
+	}
+	if a.WindowID != "" && (a.ByApp != "" || a.ByTitle != "") {
+		return bad("use window_id or window filters")
+	}
+	if !slices.Contains([]string{"", "auto", "semantic", "physical", "background"}, a.Mode) {
+		return bad("unknown mode")
+	}
+	if err := validateHoldKeys(a.HoldKeys); err != nil {
+		return err
+	}
+	has := a.Target != (Target{})
+	if a.Action != "drag" && (a.Path != nil || a.Duration != 0) ||
+		a.Action != "click" && (a.Button != "" || a.Count != 0) ||
+		a.Action != "scroll" && (a.DX != 0 || a.DY != 0) ||
+		a.Action != "type" && a.Text != "" || a.Action != "key" && a.Keys != nil ||
+		a.Point == nil && a.Path == nil && a.Space != "" ||
+		a.Action != "click" && a.Action != "scroll" && a.Action != "drag" && len(a.HoldKeys) > 0 {
+		return bad("arguments do not apply to " + a.Action)
+	}
+	switch a.Action {
+	case "click", "move", "scroll", "drag":
+		if a.Action == "drag" {
+			if a.Point != nil || has {
+				return bad("drag requires only a path")
+			}
+			if _, err := dragDuration(a.Path, a.Duration); err != nil {
+				return err
+			}
+		} else if has == (a.Point != nil) {
+			return bad("choose target or point")
+		}
+		if !slices.Contains([]string{"", "window", "normalized", "screen", "image"}, a.Space) {
+			return bad("invalid coordinate space")
+		}
+		if a.Count < 0 || a.Count > 2 || !slices.Contains([]string{"", "left", "right", "middle"}, a.Button) {
+			return bad("invalid click")
+		}
+		if a.Action == "scroll" && (a.DX == 0 && a.DY == 0 || a.DX < -100 || a.DX > 100 || a.DY < -100 || a.DY > 100) {
+			return bad("invalid wheel delta")
+		}
+		if a.Mode == "semantic" && !a.canInvoke() {
+			return bad("semantic pointer input requires a plain control click")
+		}
+		if a.Mode == "background" && len(a.HoldKeys) > 0 {
+			return bad("hold_keys require physical input")
+		}
+	case "type", "key":
+		if a.Point != nil || a.Mode == "semantic" || has && a.Mode == "physical" || !has && a.Mode == "background" {
+			return bad("background keyboard requires a target; physical keyboard uses focus")
+		}
+		if a.Action == "type" && (len(a.Text) == 0 || len(a.Text) > 65536 || strings.ContainsRune(a.Text, 0)) {
+			return bad("type requires 1..65536 bytes without NUL")
+		}
+		if a.Action == "key" {
+			if err := validateChord(a.Keys); err != nil {
+				return err
+			}
+		}
+		if has && (len(a.Keys) > 1 || len(a.Text) > 4096) {
+			return bad("background keyboard requires a single key or up to 4096 bytes")
+		}
+	case "activate":
+		if has || a.Point != nil || a.Mode != "" {
+			return bad("activate takes a window selector")
+		}
+	default:
+		if !has || a.Point != nil || a.Mode == "physical" || a.Mode == "background" {
+			return bad("control action requires a target and semantic or auto mode")
+		}
+		return validateControlAction(a.controlOp(), a.Value)
+	}
+	if a.Value != nil {
+		return bad("unexpected value")
+	}
+	return nil
+}
+
+func (a Step) controlOp() string {
+	switch a.Action {
+	case "fill":
+		return "set_value"
+	case "click":
+		return "invoke"
+	}
+	return a.Action
+}
+func (a Step) canInvoke() bool {
+	return a.Action == "click" && a.Target != (Target{}) && (a.Button == "" || a.Button == "left") && a.Count <= 1 && len(a.HoldKeys) == 0
+}
+
+func (a Step) locate(ctx context.Context, s *state) (desktop.Window, *desktop.Element, error) {
+	if a.Target == (Target{}) {
+		w, err := a.resolve(s.backend)
+		return w, nil, err
+	}
+	r, err := search(ctx, s, FindArgs{WindowSelector: a.WindowSelector, Target: a.Target})
+	if err != nil {
+		return desktop.Window{}, nil, err
+	}
+	if len(r.Matches) > 1 || r.Truncated && a.Target.Ref == 0 {
+		return r.Window, nil, desktop.Fail("ambiguous_target", "narrow the search or choose a ref")
+	}
+	if len(r.Matches) == 0 {
+		return r.Window, nil, desktop.Fail("target_not_found", "no matching control")
+	}
+	return r.Window, &r.Matches[0].Element, nil
+}
+
+func (a Step) route(e *desktop.Element) string {
+	if a.Mode != "" && a.Mode != "auto" {
+		return a.Mode
+	}
+	if a.canInvoke() && slices.Contains(e.AvailableActions, "invoke") {
+		return "semantic"
+	}
+	switch a.Action {
+	case "click", "move", "scroll", "drag":
+		return "physical"
+	case "key", "type":
+		if e != nil {
+			return "background"
+		}
+		return "physical"
+	case "activate":
+		return "window"
+	default:
+		return "semantic"
+	}
+}
+
+func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, report func()) error {
+	w, e, err := a.locate(ctx, s)
+	if err != nil {
+		return err
+	}
+	receipt.WindowID = w.ID
+	receipt.Mode = a.route(e)
+	publish := func(r actionResult) {
+		receipt.Delivery = r.Delivery
+		receipt.AlreadySatisfied = r.AlreadySatisfied
+		report()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	switch receipt.Mode {
+	case "semantic":
+		op := ActionArgs{Action: a.controlOp(), ElementID: e.ID, SnapshotID: s.snapshot.ID, Value: a.Value}
+		r := runAction(ctx, s, op, s.snapshot, publish)
+		if v, ok := r.value.(actionResult); ok {
+			publish(v)
+		}
+		return r.err
+	case "window":
+		if w.Active {
+			receipt.AlreadySatisfied = true
+			return nil
+		}
+		s.snapshot = nil
+		publish(actionResult{Delivery: "unknown"})
+		_, err = activateWindow(ctx, s.backend, w, 0)
+		if err == nil {
+			receipt.Delivery = "delivered_verified"
+		}
+		return err
+	case "background":
+		if a.Action == "type" || a.Action == "key" {
+			args := BackgroundArgs{Op: a.Action, ElementID: e.ID, Text: a.Text}
+			if a.Action == "key" {
+				args.Key = a.Keys[0]
+			}
+			return runBackground(ctx, s, s.snapshot, args, publish).err
+		}
+	}
+	in := desktop.Input{Keys: a.Keys, Text: a.Text, HoldKeys: a.HoldKeys, DX: a.DX, DY: a.DY, Button: a.Button, Count: a.Count}
+	if a.Action == "type" || a.Action == "key" {
+		if err := prepareKeyboard(ctx, s, w.ID, false, "", 0); err != nil {
+			return err
+		}
+	} else {
+		if err := a.pointer(ctx, s, w, e, &in, receipt.Mode); err != nil {
+			return err
+		}
+		if receipt.Mode == "background" {
+			snap := &Snapshot{Window: &w}
+			snap.stamp()
+			return dispatchBackground(ctx, s, snap, BackgroundArgs{Op: a.Action}, nil, in, publish).err
+		}
+	}
+	publish(actionResult{Delivery: "unknown"})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.snapshot = nil
+	desktop.ReportStage(ctx, "input")
+	if err := s.backend.Input(ctx, a.Action, in); err != nil {
+		return err
+	}
+	receipt.Delivery = "delivered_unverified"
+	return nil
+}
+
+func (a Step) pointer(ctx context.Context, s *state, w desktop.Window, e *desktop.Element, in *desktop.Input, mode string) error {
+	physical := mode == "physical"
+	if physical && !w.Active && (!w.MouseActive || len(a.HoldKeys) > 0) {
+		return desktop.Fail("not_active", w.ID)
+	}
+	if w.BlockedBy != "" {
+		return desktop.Fail("window_blocked", w.BlockedBy)
+	}
+	if a.Action == "click" {
+		if in.Button == "" {
+			in.Button = "left"
+		}
+		if in.Count == 0 {
+			in.Count = 1
+		}
+	}
+	convert := func(p desktop.Point) (desktop.Point, error) {
+		switch a.Space {
+		case "image":
+			snap := s.previous
+			if snap == nil || snap.Window == nil || snap.Window.ID != w.ID || snap.Window.Bounds != w.Bounds || snap.expired() || !physical && snap.CaptureMode != "window" {
+				return p, desktop.Fail("stale_snapshot", "observe the same window with screenshot=true")
+			}
+			return imagePoint(snap, p)
+		case "normalized":
+			p.X *= w.Bounds.Width
+			p.Y *= w.Bounds.Height
+			fallthrough
+		case "", "window":
+			p.X += w.Bounds.X
+			p.Y += w.Bounds.Y
+		}
+		if !w.Bounds.Contains(p) {
+			return p, desktop.Fail("invalid_argument", "point outside window")
+		}
+		return p, nil
+	}
+	var err error
+	switch {
+	case e != nil:
+		if !e.Enabled || !e.Bounds.Valid() {
+			return desktop.Fail("action_unavailable", "control has no enabled pointer target")
+		}
+		if physical {
+			returnPoint, err := s.backend.ElementClickPoint(ctx, w, *e)
+			in.Point = returnPoint
+			return err
+		}
+		in.Point = e.Bounds.Center()
+		if !w.Bounds.Contains(in.Point) {
+			return desktop.Fail("action_unavailable", "control outside window")
+		}
+	case a.Action == "drag":
+		in.Duration, err = dragDuration(a.Path, a.Duration)
+		if err != nil {
+			return err
+		}
+		for _, p := range a.Path {
+			point, err := convert(p)
+			if err != nil {
+				return err
+			}
+			in.Path = append(in.Path, point)
+		}
+		in.Point = in.Path[0]
+	default:
+		in.Point, err = convert(*a.Point)
+		if err != nil {
+			return err
+		}
+	}
+	if physical {
+		if a.Action == "drag" {
+			return checkDragPath(ctx, s.backend, &w, in.Path)
+		}
+		return s.backend.CheckPoint(w, in.Point, false)
+	}
+	return nil
+}
+
+func act(ctx context.Context, s *state, a ActArgs) response {
+	if err := a.validate(); err != nil {
+		return response{err: err}
+	}
+	return executeSteps(ctx, s, []Step{a.Step}, a.ObserveAfter)
+}
+
+func executeSteps(ctx context.Context, s *state, steps []Step, after *ActionObservation) response {
+	p := batchProgress{actions: make([]batchStepResult, len(steps)), observeAfter: after != nil}
+	for i := range steps {
+		p.actions[i] = batchStepResult{Status: "not_run", Delivery: "not_delivered"}
+	}
+	report := func() { s.reportBatchProgress(p) }
+	report()
+	for i, step := range steps {
+		if err := ctx.Err(); err != nil {
+			return p.interrupted(err)
+		}
+		if err := step.execute(ctx, s, &p.actions[i], report); err != nil {
+			return p.interrupted(err)
+		}
+		p.actions[i].Status = "completed"
+		p.completed++
+		report()
+	}
+	out := batchResult{Steps: p.actions}
+	if after == nil {
+		return response{value: out}
+	}
+	r := observe(ctx, s, ObserveArgs{WindowID: p.actions[len(steps)-1].WindowID, Screenshot: after.Screenshot})
+	out.observationErr = r.err
+	if r.err == nil {
+		out.Observation = r.value.(*Snapshot)
+	}
+	return response{value: out, image: r.image}
+}

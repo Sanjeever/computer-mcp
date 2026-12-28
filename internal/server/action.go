@@ -67,6 +67,11 @@ func (a ActionArgs) validate() error {
 	if a.ElementID == "" || a.SnapshotID == "" {
 		return desktop.Fail("invalid_argument", "snapshot_id and element_id required")
 	}
+	return validateControlAction(a.Action, a.Value)
+}
+
+func validateControlAction(op string, value *string) error {
+	a := ActionArgs{Action: op, Value: value}
 	switch a.Action {
 	case "set_range":
 		if a.Value == nil || len(*a.Value) > 64 {

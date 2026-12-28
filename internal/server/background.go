@@ -124,14 +124,18 @@ func (a BackgroundArgs) plan(ctx context.Context, snap *Snapshot, in *desktop.In
 }
 
 func runBackground(ctx context.Context, s *state, snap *Snapshot, a BackgroundArgs, publish func(actionResult)) response {
-	b, ok := s.backend.(desktop.BackgroundBackend)
-	if !ok {
-		return response{err: desktop.Fail("unsupported_operation", "computer_background")}
-	}
 	var in desktop.Input
 	e, err := a.plan(ctx, snap, &in)
 	if err != nil {
 		return response{err: err}
+	}
+	return dispatchBackground(ctx, s, snap, a, e, in, publish)
+}
+
+func dispatchBackground(ctx context.Context, s *state, snap *Snapshot, a BackgroundArgs, e *desktop.Element, in desktop.Input, publish func(actionResult)) response {
+	b, ok := s.backend.(desktop.BackgroundBackend)
+	if !ok {
+		return response{err: desktop.Fail("unsupported_operation", "computer_background")}
 	}
 	current, err := findWindow(s.backend, snap.Window.ID, false)
 	if err != nil {

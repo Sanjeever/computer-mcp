@@ -53,6 +53,7 @@ type batchStepArgs struct {
 }
 
 type batchStepResult struct {
+	WindowID         string      `json:"window_id,omitempty"`
 	Mode             string      `json:"mode,omitempty"`
 	Status           string      `json:"status"`
 	InputDelivery    string      `json:"input_delivery,omitempty"`

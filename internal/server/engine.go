@@ -927,13 +927,20 @@ func clickPoint(ctx context.Context, backend desktop.Backend, snap *Snapshot, a 
 	}
 	return p, nil, err
 }
-func (s *state) mouseSnapshot(id string, keys []string) (*Snapshot, error) {
+func validateHoldKeys(keys []string) error {
 	seen := map[string]bool{}
 	for _, k := range keys {
 		if seen[k] || (k != "ctrl" && k != "alt" && k != "shift" && k != "meta" && k != "space") {
-			return nil, desktop.Fail("invalid_argument", "hold_keys accepts unique ctrl, alt, shift, meta, space keys")
+			return desktop.Fail("invalid_argument", "hold_keys accepts unique ctrl, alt, shift, meta, space keys")
 		}
 		seen[k] = true
+	}
+	return nil
+}
+
+func (s *state) mouseSnapshot(id string, keys []string) (*Snapshot, error) {
+	if err := validateHoldKeys(keys); err != nil {
+		return nil, err
 	}
 	snap, err := s.current(id)
 	if err != nil || len(keys) == 0 {
