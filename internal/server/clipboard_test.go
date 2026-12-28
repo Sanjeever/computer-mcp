@@ -47,3 +47,19 @@ func TestClipboardProtocol(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestVisualClipboardAlias(t *testing.T) {
+	_, f := setup()
+	b := &memoryClipboard{fakeDesktop: f}
+	cs, _ := connectTestMode(t, b, true)
+	var write actionResult
+	r := batchTestCall(t, cs, "clipboard", map[string]any{"action": "write", "text": "字幕"}, &write)
+	if r.IsError || b.writes != 1 || write.Delivery != "delivered_unverified" {
+		t.Fatal(write)
+	}
+	var read map[string]string
+	r = batchTestCall(t, cs, "computer_clipboard", map[string]any{"action": "read"}, &read)
+	if r.IsError || read["text"] != "字幕" {
+		t.Fatal(read)
+	}
+}

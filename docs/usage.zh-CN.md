@@ -93,6 +93,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 #### Windows 视觉模式
 
+此模式为自动添加工具前缀的客户端额外提供 `clipboard`，作为 `computer_clipboard` 的别名。两者共用同一实现，每次操作选用其中一个即可。
+
 给主要按图操作的客户端追加启动参数 `--visual`。先调用 `computer_observe({"desktop":true})` 或 `{"screenshot_only":true}`。这两种显式请求始终返回所选范围的完整画面并建立差异基准。有参考图片时，实时指针步骤省略 `space` 会直接使用最近图片的像素，包括返回的局部变化图。桌面图未指定窗口时操作可见桌面。指定窗口后仍核对窗口边界和命中目标。显式 `space` 优先。没有图片时仍使用窗口相对坐标。
 
 输入成功后，`computer_act` 和 `computer_run` 自动返回一次最终画面变化，末步为观察或等待时除外。先检查 `observation.visual_diff`，再决定是否另行截图。桌面裁剪图的下一次比较仍覆盖原始裁剪范围。用 `"observe_after":{"off":true}` 跳过反馈，或用 `"observe_after":{"desktop":true}` 获取新桌面图。显式后续观察选项会替换自动行为。常规启动保留 1.3.1 的默认设置。

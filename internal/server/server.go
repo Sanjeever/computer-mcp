@@ -37,6 +37,11 @@ func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	register(s, e, c, "computer_status", true, status)
 	register(s, e, c, "computer_app", false, app)
 	register(s, e, c, "computer_clipboard", false, clipboard)
+	if e.visual {
+		// Some hosts prefix tools with "computer" and agents omit the
+		// repeated prefix when calling the clipboard tool.
+		register(s, e, c, "clipboard", false, clipboard)
+	}
 	register(s, e, c, "computer_run", false, run)
 	register(s, e, c, "computer_act", false, act)
 	register(s, e, c, "computer_find", true, find)
@@ -82,7 +87,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 	}
-	if name == "computer_clipboard" {
+	if name == "computer_clipboard" || name == "clipboard" {
 		schema.Properties["action"].Enum = []any{"read", "write"}
 		schema.Properties["action"].Description = c.Text("clipboard_action")
 		schema.Properties["text"].Description = c.Text("clipboard_text")
@@ -157,7 +162,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 					v.Message = c.Text("inspect_overlay")
 				}
 			}
-			if name == "computer_action" || name == "computer_background" || name == "computer_clipboard" || name == "computer_app" {
+			if name == "computer_action" || name == "computer_background" || name == "computer_clipboard" || name == "clipboard" || name == "computer_app" {
 				v.Delivery = "not_delivered"
 				if receipt, ok := r.value.(actionResult); ok {
 					v.Delivery = receipt.Delivery

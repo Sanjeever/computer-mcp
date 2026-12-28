@@ -87,6 +87,8 @@ For several visible property fields, put one `{"action":"edit","point":{"x":300,
 
 #### Windows visual mode
 
+This profile also advertises `clipboard` as an alias of `computer_clipboard` for clients that prefix tool names. Both call the same implementation. Use just one name per operation.
+
 Append `--visual` to the launch arguments for an image-driven client. Begin with `computer_observe({"desktop":true})` or `{"screenshot_only":true}`. These explicit requests always return a fresh full view of the requested area and seed the diff baseline. With a reference image, omitted `space` on live pointer steps uses the latest image pixels, including a returned patch. An unqualified desktop image point addresses the visible desktop. Supplying a window selector keeps window bounds and hit checks. Explicit `space` always wins. Without an image, window-relative coordinates still apply.
 
 After a successful input, `computer_act` and `computer_run` automatically return a final visual update unless the last step is itself an observation or wait. Check `observation.visual_diff` before requesting another image. For a desktop crop, the next comparison still covers the original crop. Use `"observe_after":{"off":true}` to skip feedback or `"observe_after":{"desktop":true}` for a fresh desktop view. Explicit follow-up options replace the automatic behavior. The regular launch profile retains its 1.3.1 defaults.
