@@ -33,6 +33,8 @@ Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy
 
 Exact Windows ID and role queries walk the same bounded control view using a reduced UIA cache. They fetch the full property set for matches and recheck the filters. This keeps the scan, depth and time limits. Broad role matches can cost an extra refresh per match, so compare timings with an unfiltered observation on the same fixture.
 
+Resolve runtime IDs after filtering. On a private desktop, WinForms and WPF system menu items can return an empty ID. Report a provider error when the item belongs in the result. An unrelated menu item should not make a unique edit lookup ambiguous.
+
 On Windows, both UIA Toggle and BM_CLICK activated the covered fixture on some runs. Standard Win32 push buttons and auto checkboxes use a bounded parent notification (BN_CLICKED) instead. Auto checkboxes set the requested state before notification. A timeout can leave a partial effect, so the server never replays the action.
 
 The backend uses one locked OS thread to preserve UIA COM lifetimes. Provider calls can outlive the request deadline, so the worker retains the per-user lock until the native call returns to prevent an overlapping operation. See the [request limits](usage.md#limits-and-behavior).
@@ -56,6 +58,18 @@ Windows element clicks use UIA bounds in physical desktop pixels. Windows 10 can
 Windows follow-up checks the foreground GUI thread's menu state for native menus and the owner chain for titleless foreground popups. A screen capture stays within the verified menu bounds. The server checks menu identity and geometry again after observation and before using the menu snapshot for input.
 
 ## Verification
+
+Set `COMPUTER_MCP_PRIVATE_TEST=1` and run `go test ./internal/desktop -run '^TestPrivateDesktopControls$' -count=1 -v` to run the PowerShell fixtures on their own Windows desktop. This test verifies desktop membership and process identity before accessing controls. It never switches the input desktop. The coverage below distinguishes native fixtures from routing tests.
+
+| Target                   | Coverage                                                                    | Limit                                           |
+| ------------------------ | --------------------------------------------------------------------------- | ----------------------------------------------- |
+| Win32 Edit and RichEdit  | Hidden controls, selection replacement, Unicode, undo and readback          | No covered-window focus test                    |
+| WinForms                 | Private desktop, UIA field and button, native insertion and filtered lookup | No physical input                               |
+| WPF                      | Private desktop, UIA field and button, filtered lookup                      | Virtual controls may have no native edit handle |
+| Qt and Chromium/Electron | Window class and preferred pointer route tests                              | No application runtime coverage                 |
+| Office                   | No dedicated fixture                                                        | Verify each control's advertised actions        |
+
+Use the interactive fixture suite separately for foreground and pointer preservation.
 
 On Windows set `COMPUTER_MCP_OFFSCREEN_WGC=1` and run `go test ./internal/desktop -run '^TestOffscreenWGC$' -count=1` to check actual WGC frames without capturing a display. The fixture puts a nonactivating layered window outside the virtual screen and checks both colors at native size and after cropping and scaling. A private, non-composited desktop may have no WGC frame. The default WARP tests exercise D3D11 texture readback and WinRT frame pool creation. Direct display acquisition with DXGI is covered by the opt-in interactive `TestNativeWindowsGPUCapture`.
 

@@ -371,16 +371,18 @@ func (b *winBackend) Window(target Window, action string, r Rect) error {
 	return nil
 }
 func cachedNode(e *w.IUIAutomationElement, id, parent string) (Element, error) {
-	return filteredNode(e, id, parent, ObserveOptions{})
+	n, err := filteredNode(e, id != "", parent, ObserveOptions{})
+	n.ID = id
+	return n, err
 }
 
-func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveOptions) (Element, error) {
-	n := Element{ID: id, Parent: parent}
+func filteredNode(e *w.IUIAutomationElement, actions bool, parent string, options ObserveOptions) (Element, error) {
+	n := Element{Parent: parent}
 	var r w.RECT
 	var name, role w.BSTR
 	var enabled, focused, password w.BOOL
 	// 优先比较定向查询字段，未命中时仍遍历子控件，但跳过其余属性转换。
-	if id != "" {
+	if actions {
 		var aid w.BSTR
 		if err := hr(e.Get_CachedAutomationId(&aid)); err != nil {
 			return n, err
@@ -433,7 +435,7 @@ func filteredNode(e *w.IUIAutomationElement, id, parent string, options ObserveO
 			}
 			w.VariantClear(&v)
 		}
-		if id != "" {
+		if actions {
 			cachedActions(e, &n, readable, kind)
 			extraActions(e, &n, readable, kind)
 			if kind == w.UIA_ListControlTypeId && n.Enabled && standardList(e) != 0 {
@@ -477,7 +479,9 @@ func runtimeID(e *w.IUIAutomationElement) (string, error) {
 		return "", err
 	}
 	if upper < lower || upper-lower > 128 {
-		return "", Fail("native_error", "invalid UIA runtime ID")
+		var kind w.UIA_CONTROLTYPE_ID
+		e.Get_CachedControlType(&kind)
+		return "", Fail("native_error", fmt.Sprintf("invalid UIA runtime ID [%d,%d] for %s", lower, upper, controlTypeName(kind)))
 	}
 	var data *int32
 	if err := hr(w.SafeArrayAccessData(array, unsafe.Pointer(&data))); err != nil {
@@ -542,7 +546,6 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 		truncated |= TruncatedProviderError
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	visited := map[string]bool{}
 	scanned := 0
 	full := func() bool {
 		switch {
@@ -572,15 +575,7 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 	}
 	visit = func(e *w.IUIAutomationElement, parent string, depth int) {
 		scanned++
-		id, err := runtimeID(e)
-		if err != nil {
-			providerError("runtime_id", err)
-			return
-		}
-		if visited[id] {
-			return
-		}
-		visited[id] = true
+		var err error
 		// 定向查询仍按原预算遍历。只有命中节点才跨进程获取完整属性。
 		node := e
 		match := true
@@ -603,10 +598,22 @@ func (b *winBackend) Observe(ctx context.Context, target Window, options Observe
 			}
 		}
 		if match {
-			n, err := filteredNode(node, id, parent, options)
+			n, err := filteredNode(node, true, parent, options)
 			if err != nil {
 				providerError("cached_properties", err)
 			} else if options.Includes(n) {
+				// Some system menu items have empty IDs. Their identity is
+				// irrelevant to a filtered lookup of another control. Keep the
+				// scan, time and depth limits on all nodes, including nonmatches.
+				id, err := runtimeID(node)
+				if err != nil {
+					providerError("runtime_id", err)
+					return
+				}
+				if b.elements[id] != nil {
+					return
+				}
+				n.ID = id
 				n.Framework = rootFramework
 				node.AddRef()
 				b.elements[id] = node
