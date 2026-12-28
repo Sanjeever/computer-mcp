@@ -48,3 +48,20 @@ func TestOCRRequiresCapabilityAndImage(t *testing.T) {
 	requireCode(t, observe(ctx, s, ObserveArgs{OCR: true}), "invalid_argument")
 	requireCode(t, observe(ctx, s, ObserveArgs{Screenshot: true, OCR: true}), "unsupported_operation")
 }
+
+func TestActOnOCRRegion(t *testing.T) {
+	s, b := setup()
+	b.ocrSupported = true
+	word := desktop.RecognizedText{Text: "导出", Bounds: desktop.Rect{X: 100, Y: 10, Width: 40, Height: 20}}
+	b.ocr = []desktop.RecognizedText{word}
+	a := ActArgs{Step: Step{Action: "click", OCRText: "导出"}}
+	r := act(t.Context(), s, a)
+	if r.err != nil || b.input.Point != (desktop.Point{X: 140, Y: 140}) {
+		t.Fatal(r, b.input)
+	}
+	b.ocr = append(b.ocr, word)
+	requireCode(t, act(t.Context(), s, a), "ambiguous_target")
+	if b.inputs != 1 {
+		t.Fatal("ambiguous OCR click")
+	}
+}

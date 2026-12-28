@@ -7,6 +7,39 @@ import (
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
 
+func locateOCR(ctx context.Context, s *state, w desktop.Window, text string) (desktop.Point, error) {
+	r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true, OCR: true}, &w)
+	if r.err != nil {
+		return desktop.Point{}, r.err
+	}
+	var point desktop.Point
+	found := false
+	for _, region := range s.snapshot.OCR {
+		if region.Text != text {
+			continue
+		}
+		if found {
+			return point, desktop.Fail("ambiguous_target", "multiple OCR regions")
+		}
+		found = true
+		point = region.Bounds.Center()
+	}
+	if s.snapshot.OCRTruncated {
+		return point, desktop.Fail("ambiguous_target", "incomplete OCR")
+	}
+	if !found {
+		return point, desktop.Fail("target_not_found", "OCR region")
+	}
+	current, err := findWindow(s.backend, w.ID, false)
+	if err != nil {
+		return point, err
+	}
+	if current.Bounds != w.Bounds || current.PID != w.PID || current.Active != w.Active || current.BlockedBy != "" {
+		return point, desktop.Fail("stale_target", "window changed during OCR")
+	}
+	return point, nil
+}
+
 func recognize(ctx context.Context, b desktop.Backend, snap *Snapshot, capture desktop.Capture, limit int) error {
 	desktop.ReportStage(ctx, "ocr")
 	regions, truncated, err := b.Recognize(ctx, capture, limit)

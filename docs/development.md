@@ -47,7 +47,7 @@ The batch publishes completed strokes and the current dispatch state before it e
 
 Window and element IDs follow native identity to keep title edits and traversal order changes from retargeting input. macOS preserves window mappings across temporary enumeration gaps and retains AX identity when a screen-window match is ambiguous.
 
-Window capture and screen capture are explicit choices because an unobscured window image and the visible input target can differ. OCR text from screen capture may belong to an overlapping window, so it stays separate from native controls. The Windows npm distribution has no MSIX package identity, so OCR is currently available through macOS Vision. See the [tool contract](usage.md#tools).
+Window capture and screen capture are explicit choices because an unobscured window image and the visible input target can differ. OCR text from screen capture may belong to an overlapping window, so it stays separate from native controls. Windows uses an optional local Tesseract process with JPEG input on stdin and ALTO XML on stdout. This avoids requiring package identity or writing screenshots to disk. macOS uses Vision. See the [tool contract](usage.md#tools).
 
 Transition capture samples a fixed screen region on the existing desktop worker. The Windows sampler reuses the screen capture path and records time at the end of each screenshot read, before resize and encoding. These times describe sampling and may differ from compositor presentation times. Frame comparison runs on resized RGB data before JPEG encoding. A pixel counts as changed when any channel changes by at least 16. The contact sheet keeps the first and last frames and the strongest pixel changes in up to four intermediate groups.
 

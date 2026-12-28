@@ -25,6 +25,7 @@ import (
 )
 
 type winBackend struct {
+	ocrPath           string
 	automation        *w.IUIAutomation
 	walker            *w.IUIAutomationTreeWalker
 	cache             *w.IUIAutomationCacheRequest
@@ -46,6 +47,19 @@ func New() (Backend, error) {
 	}
 	b := &winBackend{logUIADiagnostics: os.Getenv("COMPUTER_MCP_UIA_DIAGNOSTICS") == "1"}
 	fail := func(err error) (Backend, error) { b.Close(); return nil, err }
+	b.ocrPath = os.Getenv("COMPUTER_MCP_TESSERACT")
+	if b.ocrPath != "" {
+		if !filepath.IsAbs(b.ocrPath) {
+			return fail(Fail("invalid_argument", "COMPUTER_MCP_TESSERACT requires an absolute path"))
+		}
+		info, err := os.Stat(b.ocrPath)
+		if err != nil {
+			return fail(err)
+		}
+		if !info.Mode().IsRegular() {
+			return fail(Fail("invalid_argument", "COMPUTER_MCP_TESSERACT must name a file"))
+		}
+	}
 	w.SetProcessDpiAwarenessContext(w.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
 	clsid := syscall.GUID{Data1: 0xe22ad333, Data2: 0xb25f, Data3: 0x460c, Data4: [8]byte{0x83, 0xd0, 0x05, 0x81, 0x10, 0x73, 0x95, 0xc9}}
 	if err := hr(w.CoCreateInstance(&clsid, nil, w.CLSCTX_INPROC_SERVER, &w.IID_IUIAutomation, unsafe.Pointer(&b.automation))); err != nil {
@@ -131,7 +145,7 @@ func (b *winBackend) Close() {
 	w.CoUninitialize()
 }
 func (b *winBackend) Status() (Status, error) {
-	s := Status{Platform: "windows", Accessibility: true, ScreenCapture: true, Displays: []Display{}}
+	s := Status{Platform: "windows", Accessibility: true, ScreenCapture: true, OCR: b.ocrPath != "", Displays: []Display{}}
 	s.ProcessAccess = processAccess(w.GetCurrentProcess()).ProcessAccess
 	for i := 0; i < screenshot.NumActiveDisplays(); i++ {
 		r := screenshot.GetDisplayBounds(i)
@@ -935,9 +949,6 @@ func (b *winBackend) popupElementAtPoint(ctx context.Context, point w.POINT, exp
 		control = parent
 	}
 	return false, nil
-}
-func (b *winBackend) Recognize(context.Context, Capture, int) ([]RecognizedText, bool, error) {
-	return nil, false, Fail("unsupported_operation", "OCR is available on macOS; this Windows distribution has no MSIX package identity")
 }
 func (b *winBackend) CaptureWindow(ctx context.Context, target Window, region Rect, width int) (Capture, error) {
 	if err := ctx.Err(); err != nil {

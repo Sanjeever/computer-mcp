@@ -14,6 +14,8 @@ type Step struct {
 	Action string `json:"action"`
 	// Current control selector or saved search number.
 	Target Target `json:"target,omitempty"`
+	// Exact OCR region to locate in a newly captured window.
+	OCRText string `json:"ocr_text,omitempty"`
 	// Route chosen before dispatch.
 	Mode string `json:"mode,omitempty"`
 	// Replacement text, option or range value.
@@ -67,6 +69,12 @@ func (a Step) validate() error {
 		return err
 	}
 	has := a.Target != (Target{})
+	if a.OCRText != "" {
+		if has || a.Point != nil || a.Mode == "semantic" || len(a.OCRText) > 1024 || !slices.Contains([]string{"click", "move", "scroll"}, a.Action) {
+			return bad("ocr_text requires a pointer action without point or target")
+		}
+		has = true
+	}
 	if a.Action != "wait" && (a.Until != "" || a.Timeout != 0) {
 		return bad("until and timeout_ms require wait")
 	}
@@ -208,6 +216,14 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		return err
 	}
 	receipt.WindowID = w.ID
+	if a.OCRText != "" {
+		point, err := locateOCR(ctx, s, w, a.OCRText)
+		if err != nil {
+			return err
+		}
+		a.Point = &point
+		a.Space = "image"
+	}
 	if a.Action == "screenshot" {
 		r := observeTarget(ctx, s, ObserveArgs{WindowID: w.ID, ScreenshotOnly: true}, &w)
 		if r.err == nil {
