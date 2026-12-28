@@ -469,7 +469,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 			return runBackground(ctx, s, s.snapshot, args, publish).err
 		}
 	}
-	in := desktop.Input{Keys: a.Keys, Text: a.Text, HoldKeys: a.HoldKeys, DX: a.DX, DY: a.DY, Button: a.Button, Count: a.Count}
+	in := desktop.Input{Keys: canonicalKeys(a.Keys), Text: a.Text, HoldKeys: a.HoldKeys, DX: a.DX, DY: a.DY, Button: a.Button, Count: a.Count}
 	if receipt.Mode == "shared" {
 		return a.sharedInput(ctx, s, w, e, &in, receipt, report)
 	}

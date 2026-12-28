@@ -89,6 +89,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ### 实时工作流
 
+`computer_find({"text":"保存"})` 是按 `target.text` 子串搜索的简写，可搭配 `target.role`，不能与编号或不同的搜索文本同用。单步和工作流的按键都支持 `["esc"]` 和 `["escape"]`。
+
 用 `computer_act({"action":"point","target":{"name":"Save"},"duration_ms":1200})` 在 Windows 可见目标上显示可穿透点击的指引，鼠标位置保持不变。也可指定坐标、命名模板或 OCR 文字。圆环和箭头在下一步前或取消时消失。时长 100 到 3000 毫秒，默认 1000 毫秒。回执为 `mode:"guide"` 和 `delivery:"not_delivered"`，表示没有派发输入。
 
 Windows 的 `mode:"shared"` 适用于不带组合键的点击和滚动。优先使用语义或可用的后台路径。需要物理输入时，先检查 60 毫秒内是否有输入活动，按住鼠标按钮、修饰键或 Escape 时停止。派发后，指针仍在目标位置且按钮已松开才恢复原位置。核实恢复成功时返回 `pointer_restored:true`。检测到接管后以 `user_takeover` 停止工作流。点击或滚动可能已经送达，请核对 `delivery`。这些检查按步骤执行，无法持续全局急停，也不能阻止应用改变焦点。

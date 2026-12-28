@@ -54,6 +54,8 @@ type Target struct {
 
 type FindArgs struct {
 	WindowSelector
+	// Short form for a substring search without nesting a target.
+	Text string `json:"text,omitempty"`
 	// Optional intersection of control filters.
 	Target Target `json:"target,omitempty"`
 	// Maximum number of matching controls.
@@ -188,6 +190,12 @@ func search(ctx context.Context, s *state, a FindArgs) (searchResult, error) {
 }
 
 func find(ctx context.Context, s *state, a FindArgs) response {
+	if a.Text != "" {
+		if a.Target.Text != "" && a.Target.Text != a.Text {
+			return invalid("text conflicts with target.text")
+		}
+		a.Target.Text = a.Text
+	}
 	r, err := search(ctx, s, a)
 	if err != nil {
 		return response{err: err}

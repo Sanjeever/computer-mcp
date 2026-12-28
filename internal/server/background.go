@@ -99,6 +99,7 @@ func (a BackgroundArgs) plan(ctx context.Context, snap *Snapshot, in *desktop.In
 			return nil, desktop.Fail("invalid_argument", "provide a control element_id")
 		}
 		if a.Op == "key" {
+			a.Key = canonicalKey(a.Key)
 			if a.Text != "" || !desktop.ValidKey(a.Key) || slices.Contains([]string{"shift", "ctrl", "alt", "meta"}, a.Key) {
 				return nil, desktop.Fail("invalid_argument", "one non-modifier key required")
 			}

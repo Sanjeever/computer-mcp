@@ -63,6 +63,9 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 			p.Description = d
 		}
 	}
+	if name == "computer_find" {
+		schema.Properties["text"].Description = c.Text("find_text")
+	}
 	if name == "computer_action" || name == "computer_background" {
 		schema.Properties["observe_after"].Description = c.Text("action_observe_after")
 		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}

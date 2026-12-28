@@ -75,7 +75,7 @@ func (a batchStepArgs) planInput(ctx context.Context, s *state, snap *Snapshot) 
 			if err := validateChord(a.Keys); err != nil {
 				return batchInput{}, err
 			}
-			out.input.Keys = a.Keys
+			out.input.Keys = canonicalKeys(a.Keys)
 		} else {
 			if a.Keys != nil || len(a.Text) == 0 || len(a.Text) > 4096 || strings.ContainsRune(a.Text, 0) {
 				return bad("type requires 1..4096 bytes of non-NUL text")

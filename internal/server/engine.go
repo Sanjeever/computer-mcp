@@ -1130,7 +1130,23 @@ func key(ctx context.Context, s *state, a KeyArgs) response {
 	}
 	s.snapshot = nil
 	desktop.ReportStage(ctx, "input")
-	return delivered(s.backend.Input(ctx, "key", desktop.Input{Keys: a.Keys}))
+	return delivered(s.backend.Input(ctx, "key", desktop.Input{Keys: canonicalKeys(a.Keys)}))
+}
+
+func canonicalKey(k string) string {
+	if strings.EqualFold(k, "esc") {
+		return "escape"
+	}
+	return k
+}
+
+// A valid chord has only one non-modifier, always at the end.
+func canonicalKeys(keys []string) []string {
+	if last := len(keys) - 1; last >= 0 && canonicalKey(keys[last]) != keys[last] {
+		keys = slices.Clone(keys)
+		keys[last] = canonicalKey(keys[last])
+	}
+	return keys
 }
 
 func validateChord(keys []string) error {
@@ -1140,6 +1156,7 @@ func validateChord(keys []string) error {
 	seen := map[string]bool{}
 	normal := 0
 	for _, k := range keys {
+		k = canonicalKey(k)
 		if seen[k] || !desktop.ValidKey(k) {
 			return desktop.Fail("invalid_argument", "unknown or repeated key: "+k)
 		}

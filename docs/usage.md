@@ -83,6 +83,8 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+Use `computer_find({"text":"Save"})` as shorthand for a `target.text` substring search. It can narrow `target.role` but cannot accompany a ref or conflicting text. Key actions accept either `["esc"]` or `["escape"]`, including inside workflows.
+
 Use `computer_act({"action":"point","target":{"name":"Save"},"duration_ms":1200})` to show a click-through Windows guide at a visible target without moving the mouse. A point, named template or OCR text also works. The ring and arrow disappear before the next step or on cancellation. Duration is 100–3000 ms, default 1000. The receipt reports `mode:"guide"` and `delivery:"not_delivered"` because no input was sent.
 
 Windows `mode:"shared"` accepts click and scroll without held keys. It prefers semantic and eligible background routes. If physical input is needed, the worker checks for 60 ms of inactivity and rejects held mouse buttons, modifiers or Escape. After dispatch it restores the original position only if the pointer is still at the intended location and the buttons are up. A confirmed return sets `pointer_restored:true`. A detected takeover stops the workflow with `user_takeover`. Inspect `delivery` because the click or scroll may have reached the app. These are per-step checks. They do not provide a continuous global stop or prevent focus changes.
