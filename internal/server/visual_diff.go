@@ -173,6 +173,10 @@ func (s *state) visualObservation(ctx context.Context, a ObserveArgs, w *desktop
 	}
 	var data []byte
 	var err error
+	history := s.visuals
+	if a.resetVisual {
+		history = nil
+	}
 	desktop.ReportStage(ctx, "capture")
 	switch {
 	case gpuCapture(a.CaptureEngine):
@@ -185,7 +189,7 @@ func (s *state) visualObservation(ctx context.Context, a ObserveArgs, w *desktop
 		if closeErr := stream.Close(); readErr != nil || closeErr != nil {
 			return response{err: errors.Join(readErr, closeErr)}
 		}
-		data, err = s.visuals.compare(ctx, &base, frame, snap)
+		data, err = history.compare(ctx, &base, frame, snap)
 	case a.CaptureMode == "screen":
 		sampler, ok := s.backend.(desktop.ScreenSampler)
 		if !ok {
@@ -198,14 +202,14 @@ func (s *state) visualObservation(ctx context.Context, a ObserveArgs, w *desktop
 		if readErr != nil {
 			return response{err: readErr}
 		}
-		data, err = s.visuals.compare(ctx, &base, frame.Image, snap)
+		data, err = history.compare(ctx, &base, frame.Image, snap)
 	default:
 		sampler, ok := s.backend.(desktop.WindowSampler)
 		if !ok {
 			return response{err: desktop.Fail("unsupported_operation", "window visual diff")}
 		}
 		var encodeErr error
-		err = sampler.InspectWindow(ctx, *w, region, a.MaxWidth, func(frame *image.RGBA) { data, encodeErr = s.visuals.compare(ctx, &base, frame, snap) })
+		err = sampler.InspectWindow(ctx, *w, region, a.MaxWidth, func(frame *image.RGBA) { data, encodeErr = history.compare(ctx, &base, frame, snap) })
 		if err == nil {
 			err = encodeErr
 		}

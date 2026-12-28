@@ -149,7 +149,7 @@ func captureAfterMouseInput(ctx context.Context, s *state, source *Snapshot, opt
 	}
 	result.Observation = s.snapshot
 	if len(r.image) > 0 {
-		s.images.remember(s.snapshot)
+		s.rememberImage(s.snapshot)
 	}
 	return result, r.image
 }

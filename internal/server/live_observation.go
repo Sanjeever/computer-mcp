@@ -8,6 +8,12 @@ import (
 )
 
 type liveObservation struct {
+	// Set by the visual profile, never accepted as a wire field.
+	automatic bool
+	// Suppress automatic visual feedback for this call.
+	Off bool `json:"off,omitempty"`
+	// Observe the visible desktop instead of the final window.
+	Desktop bool `json:"desktop,omitempty"`
 	// Include a JPEG alongside the final control tree.
 	Screenshot bool `json:"screenshot,omitempty"`
 	// Skip the accessibility traversal for visual controls.
@@ -31,6 +37,12 @@ func (o liveObservation) validate(last Step) error {
 	if o.Region != nil && !o.Region.Valid() {
 		return desktop.Fail("invalid_argument", "invalid observe_after.region")
 	}
+	if o.Desktop {
+		if o.FollowPopup || o.ScreenshotOnly || o.CaptureEngine != "" && o.CaptureEngine != "dxgi" && o.CaptureEngine != "gdi" && o.CaptureEngine != "auto" {
+			return desktop.Fail("invalid_argument", "desktop follow-up requires a screen engine without follow_popup or screenshot_only")
+		}
+		return nil
+	}
 	if !o.Screenshot && !o.ScreenshotOnly && !o.VisualDiff && (o.MaxWidth != 0 || o.CaptureEngine != "") {
 		return desktop.Fail("invalid_argument", "observe_after image settings require a screenshot or visual_diff")
 	}
@@ -46,11 +58,25 @@ func (o liveObservation) validate(last Step) error {
 }
 
 func (o liveObservation) capture(ctx context.Context, s *state, id string, out batchResult) response {
+	if o.automatic {
+		if len(out.Steps) == 0 {
+			return response{value: out}
+		}
+		last := out.Steps[len(out.Steps)-1]
+		if last.Delivery == "not_delivered" {
+			return response{value: out}
+		}
+		o = s.feedback(last)
+	}
 	args := ObserveArgs{WindowID: id, Screenshot: o.Screenshot, ScreenshotOnly: o.ScreenshotOnly, VisualDiff: o.VisualDiff, Region: o.Region, MaxWidth: o.MaxWidth, CaptureEngine: o.CaptureEngine}
+	if o.Desktop {
+		args.Desktop = true
+		args.WindowID = ""
+	}
 	var source, target *desktop.Window
 	if len(out.Steps) > 0 {
 		last := out.Steps[len(out.Steps)-1]
-		if last.Delivery == "delivered_unverified" && (o.FollowPopup || o.VisualDiff || o.ScreenshotOnly) {
+		if last.Delivery == "delivered_unverified" && (o.FollowPopup || o.VisualDiff || o.ScreenshotOnly || o.Desktop) {
 			desktop.ReportStage(ctx, "observation_delay")
 			select {
 			case <-ctx.Done():

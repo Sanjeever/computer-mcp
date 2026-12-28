@@ -393,7 +393,7 @@ func (a Step) execute(ctx context.Context, s *state, receipt *batchStepResult, r
 		}
 		r := observeTarget(ctx, s, args, &w)
 		if r.err == nil {
-			s.images.remember(s.snapshot)
+			s.rememberImage(s.snapshot)
 			receipt.image = r.image
 			receipt.ImageInput = s.snapshot.ImageInput
 			receipt.ImageWidth, receipt.ImageHeight = s.snapshot.ImageWidth, s.snapshot.ImageHeight
@@ -606,6 +606,15 @@ func act(ctx context.Context, s *state, a ActArgs) response {
 }
 
 func (a RunArgs) execute(ctx context.Context, s *state) response {
+	if a.ObserveAfter == nil && s.visual && needsFeedback(a.Steps[len(a.Steps)-1]) {
+		a.ObserveAfter = &liveObservation{automatic: true, VisualDiff: true}
+	}
+	if a.ObserveAfter != nil && a.ObserveAfter.Off {
+		if *a.ObserveAfter != (liveObservation{Off: true}) {
+			return invalid("observe_after.off must be used alone")
+		}
+		a.ObserveAfter = nil
+	}
 	if a.ObserveAfter != nil {
 		if err := a.ObserveAfter.validate(a.Steps[len(a.Steps)-1]); err != nil {
 			return response{err: err}
@@ -650,6 +659,11 @@ func (a RunArgs) execute(ctx context.Context, s *state) response {
 			}
 			if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 && !step.desktopPoint() {
 				step.WindowSelector = scope
+			}
+			if s.visual {
+				if err := s.applyView(&step); err != nil {
+					return p.interrupted(err)
+				}
 			}
 			if err := step.execute(ctx, s, &p.actions[i], report); err != nil {
 				return p.interrupted(err)

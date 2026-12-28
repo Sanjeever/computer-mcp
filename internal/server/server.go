@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"runtime"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
@@ -26,6 +27,12 @@ type toolFailure struct {
 }
 
 func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
+	if e.visual {
+		c = maps.Clone(c)
+		for _, key := range []string{"instructions", "computer_observe", "computer_act", "computer_run", "space", "act_point", "act_observe_after"} {
+			c[key] = c.Text("visual_" + key)
+		}
+	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "computer-mcp", Version: version}, &mcp.ServerOptions{Instructions: c.Text("instructions")})
 	register(s, e, c, "computer_status", true, status)
 	register(s, e, c, "computer_app", false, app)

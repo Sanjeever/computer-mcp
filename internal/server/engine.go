@@ -87,6 +87,8 @@ type job struct {
 	progress       requestProgress
 }
 type Engine struct {
+	// Visual mode is opt-in so existing native-coordinate clients are unchanged.
+	visual     bool
 	jobs       chan *job
 	done       chan struct{}
 	stop       context.CancelFunc
@@ -94,6 +96,10 @@ type Engine struct {
 	logTimings bool
 }
 type state struct {
+	// Enable the live image-coordinate and feedback defaults.
+	visual bool
+	// Metadata for the most recently returned image, independent of UIA churn.
+	view           *Snapshot
 	visuals        frameHistory
 	templates      []visualTemplate
 	desktopImage   *Snapshot
@@ -111,10 +117,19 @@ func NewEngine(parent context.Context) *Engine {
 	return newEngine(parent, desktop.New)
 }
 
+func NewVisualEngine(parent context.Context) *Engine {
+	return newEngineMode(parent, desktop.New, true)
+}
+
 func newEngine(parent context.Context, open func() (desktop.Backend, error)) *Engine {
+	return newEngineMode(parent, open, false)
+}
+
+func newEngineMode(parent context.Context, open func() (desktop.Backend, error), visual bool) *Engine {
 	ctx, cancel := context.WithCancel(parent)
 	e := &Engine{
-		jobs: make(chan *job, 16), done: make(chan struct{}), stop: cancel, ctx: ctx,
+		visual: visual,
+		jobs:   make(chan *job, 16), done: make(chan struct{}), stop: cancel, ctx: ctx,
 		logTimings: os.Getenv("COMPUTER_MCP_TIMINGS") == "1",
 	}
 	go func() {
@@ -129,7 +144,7 @@ func newEngine(parent context.Context, open func() (desktop.Backend, error)) *En
 		}()
 		cache, cacheErr := os.UserCacheDir()
 		lock := flock.New(filepath.Join(cache, "computer-mcp", "desktop.lock"))
-		s := &state{}
+		s := &state{visual: visual}
 		for {
 			var expiry <-chan time.Time
 			cacheOwner, hasCache := b.(desktop.IdleCapture)
@@ -362,6 +377,8 @@ type WindowArgs struct {
 	Bounds           *desktop.Rect `json:"bounds,omitempty"`
 }
 type ObserveArgs struct {
+	// An explicit image request always shows a full view in visual mode.
+	resetVisual bool
 	// Return a baseline, a changed crop or an unchanged receipt.
 	VisualDiff bool `json:"visual_diff,omitempty"`
 	// Opt-in native capture engine.
@@ -560,6 +577,10 @@ func selectWindows(windows []desktop.Window, app, title string) []desktop.Window
 	return result
 }
 func observe(ctx context.Context, s *state, a ObserveArgs) response {
+	if s.visual && !a.VisualDiff && (a.Desktop || a.ScreenshotOnly) && !a.OCR && a.Scale <= 1 && a.MaxElements == 0 {
+		a.resetVisual = true
+		a.VisualDiff = true
+	}
 	r := observeTarget(ctx, s, a, nil)
 	if r.err == nil {
 		s.commitObservation(&r)
@@ -573,7 +594,7 @@ func (s *state) commitObservation(r *response) {
 		r.pendingFrame = nil
 	}
 	if len(r.image) > 0 {
-		s.images.remember(s.snapshot)
+		s.rememberImage(s.snapshot)
 	}
 }
 

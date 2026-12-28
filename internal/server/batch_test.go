@@ -29,8 +29,13 @@ func (b *batchTestDesktop) Input(ctx context.Context, op string, in desktop.Inpu
 
 func connectBatchTest(t *testing.T, b desktop.Backend) (*mcp.ClientSession, context.CancelFunc) {
 	t.Helper()
+	return connectTestMode(t, b, false)
+}
+
+func connectTestMode(t *testing.T, b desktop.Backend, visual bool) (*mcp.ClientSession, context.CancelFunc) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	e := newEngine(ctx, func() (desktop.Backend, error) { return b, nil })
+	e := newEngineMode(ctx, func() (desktop.Backend, error) { return b, nil }, visual)
 	t.Cleanup(e.Close)
 	t.Cleanup(cancel)
 	catalog, err := i18n.Load("en")
