@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'"
+    />
+    <title>Computer MCP controls fixture</title>
+  </head>
+  <body>
+    <label for="fixture_input">Fixture input</label>
+    <input id="fixture_input" type="text" />
+    <button id="fixture_command">Commit...</button>
+    <script>
+      const input = document.getElementById("fixture_input");
+      let submissions = 0;
+      document.getElementById("fixture_command").addEventListener("click", () => {
+        submissions++;
+        input.value = input.value === "fixture" && submissions === 1 ? "submitted" : "rejected";
+      });
+    </script>
+  </body>
+</html>

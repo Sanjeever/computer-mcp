@@ -61,13 +61,15 @@ Windows follow-up checks the foreground GUI thread's menu state for native menus
 
 Set `COMPUTER_MCP_PRIVATE_TEST=1` and run `go test ./internal/desktop -run '^TestPrivateDesktopControls$' -count=1 -v` to run the PowerShell fixtures on their own Windows desktop. This test verifies desktop membership and process identity before accessing controls. It never switches the input desktop. The coverage below distinguishes native fixtures from routing tests.
 
-| Target                   | Coverage                                                                    | Limit                                           |
-| ------------------------ | --------------------------------------------------------------------------- | ----------------------------------------------- |
-| Win32 Edit and RichEdit  | Hidden controls, selection replacement, Unicode, undo and readback          | No covered-window focus test                    |
-| WinForms                 | Private desktop, UIA field and button, native insertion and filtered lookup | No physical input                               |
-| WPF                      | Private desktop, UIA field and button, filtered lookup                      | Virtual controls may have no native edit handle |
-| Qt and Chromium/Electron | Window class and preferred pointer route tests                              | No application runtime coverage                 |
-| Office                   | No dedicated fixture                                                        | Verify each control's advertised actions        |
+To include Electron, set `COMPUTER_MCP_ELECTRON` to an absolute path to a standalone Electron executable. The fixture uses a local HTML form and temporary profile. For Qt, set `COMPUTER_MCP_QT_TEST=1` with uv available. The first run may download PySide6 Essentials for the isolated script. Both fixtures use the same UIA actions, readback and filtered queries. Only processes in the test's Windows job are eligible.
+
+| Target                  | Coverage                                                                    | Limit                                           |
+| ----------------------- | --------------------------------------------------------------------------- | ----------------------------------------------- |
+| Win32 Edit and RichEdit | Hidden controls, selection replacement, Unicode, undo and readback          | No covered-window focus test                    |
+| WinForms                | Private desktop, UIA field and button, native insertion and filtered lookup | No physical input                               |
+| WPF                     | Private desktop, UIA field and button, filtered lookup                      | Virtual controls may have no native edit handle |
+| Qt and Electron         | Private desktop, UIA field, button, application result and filtered lookup  | Dedicated forms, not arbitrary third-party apps |
+| Office                  | No dedicated fixture                                                        | Verify each control's advertised actions        |
 
 Use the interactive fixture suite separately for foreground and pointer preservation.
 

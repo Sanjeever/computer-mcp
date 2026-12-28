@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"syscall"
@@ -11,17 +12,26 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/deploymenttheory/go-bindings-win32/bindings/win32/foundation"
+	"github.com/deploymenttheory/go-bindings-win32/bindings/win32/system/jobobjects"
 	w "github.com/zzl/go-win32api/v2/win32"
 	"golang.org/x/sys/windows"
 )
 
 // The fixture process and UIA worker share a separate desktop. Never switch
-// the interactive desktop or use SendInput. The exact child PID owns all targets.
+// the interactive desktop or use SendInput. Check both job and desktop ownership.
 func TestPrivateDesktopControls(t *testing.T) {
 	if os.Getenv("COMPUTER_MCP_PRIVATE_TEST") != "1" {
 		t.Skip("isolated Windows fixtures disabled")
 	}
-	for _, framework := range []string{"winforms", "wpf"} {
+	frameworks := []string{"winforms", "wpf"}
+	if os.Getenv("COMPUTER_MCP_ELECTRON") != "" {
+		frameworks = append(frameworks, "electron")
+	}
+	if os.Getenv("COMPUTER_MCP_QT_TEST") == "1" {
+		frameworks = append(frameworks, "qt")
+	}
+	for _, framework := range frameworks {
 		t.Run(framework, func(t *testing.T) {
 			runtime.LockOSThread()
 			previous, code := w.GetThreadDesktop(w.GetCurrentThreadId())
@@ -47,29 +57,43 @@ func TestPrivateDesktopControls(t *testing.T) {
 				runtime.UnlockOSThread()
 			}()
 
-			shell, err := exec.LookPath("powershell.exe")
+			args := fixtureCommand(t, framework)
+			job, err := windows.CreateJobObject(nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			script := "$env:COMPUTER_MCP_FIXTURE_FRAMEWORK='" + framework + "'\n" + frameworkFixture
-			command := windows.ComposeCommandLine([]string{shell, "-NoProfile", "-NonInteractive", "-STA", "-Command", script})
+			defer windows.CloseHandle(job)
+			var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+			limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+			if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+				t.Fatal(err)
+			}
+			command := windows.ComposeCommandLine(args)
 			si := windows.StartupInfo{Desktop: w.StrToPwstr(name)}
 			si.Cb = uint32(unsafe.Sizeof(si))
 			var pi windows.ProcessInformation
-			if err := windows.CreateProcess(w.StrToPwstr(shell), w.StrToPwstr(command), nil, nil, false, windows.CREATE_NO_WINDOW, nil, nil, &si, &pi); err != nil {
+			if err := windows.CreateProcess(w.StrToPwstr(args[0]), w.StrToPwstr(command), nil, nil, false, windows.CREATE_NO_WINDOW|windows.CREATE_SUSPENDED, nil, nil, &si, &pi); err != nil {
 				t.Fatal(err)
 			}
 			defer windows.CloseHandle(pi.Process)
 			defer windows.CloseHandle(pi.Thread)
 			defer func() {
-				windows.TerminateProcess(pi.Process, 0)
+				if state, _ := windows.WaitForSingleObject(pi.Process, 500); state != windows.WAIT_OBJECT_0 {
+					windows.TerminateProcess(pi.Process, 0)
+				}
 				if state, err := windows.WaitForSingleObject(pi.Process, 3000); err != nil || state != windows.WAIT_OBJECT_0 {
 					t.Errorf("fixture cleanup: state=%d err=%v", state, err)
 				}
 			}()
 
+			if err := windows.AssignProcessToJobObject(job, pi.Process); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := windows.ResumeThread(pi.Thread); err != nil {
+				t.Fatal(err)
+			}
 			var h w.HWND
-			deadline := time.Now().Add(12 * time.Second)
+			deadline := time.Now().Add(25 * time.Second)
 			for time.Now().Before(deadline) {
 				h, _ = w.FindWindowW(nil, w.StrToPwstr("Computer MCP controls fixture"))
 				if h != 0 && w.IsWindowVisible(h) != 0 {
@@ -91,9 +115,19 @@ func TestPrivateDesktopControls(t *testing.T) {
 			if ok, code := w.EnumDesktopWindows(d, check, 0); ok == 0 {
 				t.Fatal(code)
 			}
-			if h == 0 || thread == 0 || pi.ProcessId != pid || !member {
-				t.Fatalf("private desktop fixture identity: handle=%d pid=%d expected=%d member=%t", h, pid, pi.ProcessId, member)
+			if h == 0 || thread == 0 || !member {
+				t.Fatalf("private desktop fixture identity: handle=%d pid=%d member=%t", h, pid, member)
 			}
+			process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer windows.CloseHandle(process)
+			var owned foundation.BOOL
+			if err := jobobjects.IsProcessInJob(foundation.HANDLE(process), foundation.HANDLE(job), &owned); err != nil || owned == 0 {
+				t.Fatalf("window outside fixture job: %v", err)
+			}
+			defer w.PostMessageW(h, w.WM_CLOSE, 0, 0)
 			b, err := New()
 			if err != nil {
 				t.Fatal(err)
@@ -181,4 +215,32 @@ func TestPrivateDesktopControls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func fixtureCommand(t *testing.T, framework string) []string {
+	t.Helper()
+	if framework == "qt" {
+		uv, err := exec.LookPath("uv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []string{uv, "run", "--isolated", "--no-project", "--script", filepath.Join("testdata", "windows-controls.py")}
+	}
+	if framework == "electron" {
+		binary := os.Getenv("COMPUTER_MCP_ELECTRON")
+		if !filepath.IsAbs(binary) {
+			t.Fatal("COMPUTER_MCP_ELECTRON must be an absolute path")
+		}
+		file, err := filepath.Abs(filepath.Join("testdata", "windows-controls.html"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []string{binary, "--user-data-dir=" + t.TempDir(), "--force-renderer-accessibility", file}
+	}
+	shell, err := exec.LookPath("powershell.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := "$env:COMPUTER_MCP_FIXTURE_FRAMEWORK='" + framework + "'\n" + frameworkFixture
+	return []string{shell, "-NoProfile", "-NonInteractive", "-STA", "-Command", script}
 }
