@@ -29,6 +29,8 @@ import (
 )
 
 type graphicsCapture struct {
+	// Backend that can reuse the device after this capture session ends.
+	owner *winBackend
 	// D3D11 readback state for this request.
 	reader *textureReader
 	// Native producer, closed before releasing its pool.
@@ -68,9 +70,16 @@ func (g *graphicsCapture) Close() error {
 		err = errors.Join(err, closeWinRT(g.pool))
 		g.pool.Release()
 	}
-	if g.reader != nil {
+	if g.reader != nil && g.last != nil && err == nil {
+		// Never retain captured pixels or a running session between tools.
+		g.reader.staging.Release()
+		g.reader.staging = nil
+		g.owner.idleReader = g.reader
+		g.owner.readerExpiry = time.After(10 * time.Second)
+	} else if g.reader != nil {
 		g.reader.close()
 	}
+	g.last = nil
 	wr.RoUninitialize()
 	return err
 }
@@ -144,7 +153,7 @@ func (b *winBackend) OpenWindowCapture(ctx context.Context, target Window, regio
 	if err = wr.RoInitialize(wr.RO_INIT_MULTITHREADED); err != nil {
 		return nil, err
 	}
-	g := &graphicsCapture{target: target, region: region, width: width}
+	g := &graphicsCapture{owner: b, target: target, region: region, width: width}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, g.Close())
@@ -170,9 +179,14 @@ func (b *winBackend) OpenWindowCapture(ctx context.Context, target Window, regio
 	if err != nil {
 		return nil, err
 	}
-	g.reader, err = newTextureReader(nil, direct3d.D3D_DRIVER_TYPE_HARDWARE)
-	if err != nil {
-		return nil, err
+	if b.idleReader != nil {
+		g.reader = b.idleReader
+		b.idleReader, b.readerExpiry = nil, nil
+	} else {
+		g.reader, err = newTextureReader(nil, direct3d.D3D_DRIVER_TYPE_HARDWARE)
+		if err != nil {
+			return nil, err
+		}
 	}
 	g.pool, err = capturePool(g.reader, g.size)
 	if err != nil {
@@ -205,6 +219,11 @@ func (g *graphicsCapture) validateWindow() error {
 }
 
 func (g *graphicsCapture) Next(ctx context.Context) (img *image.RGBA, err error) {
+	defer func() {
+		if err != nil {
+			g.last = nil
+		}
+	}()
 	ReportStage(ctx, "wgc_frame")
 	deadline := time.Now().Add(2 * time.Second)
 	var frame *capture.IDirect3D11CaptureFrame

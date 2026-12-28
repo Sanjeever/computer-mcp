@@ -120,9 +120,16 @@ func newEngine(parent context.Context, open func() (desktop.Backend, error)) *En
 		lock := flock.New(filepath.Join(cache, "computer-mcp", "desktop.lock"))
 		s := &state{}
 		for {
+			var expiry <-chan time.Time
+			cacheOwner, hasCache := b.(desktop.IdleCapture)
+			if hasCache {
+				expiry = cacheOwner.CaptureExpiry()
+			}
 			select {
 			case <-ctx.Done():
 				return
+			case <-expiry:
+				cacheOwner.ReleaseCapture()
 			case j := <-e.jobs:
 				if err := j.ctx.Err(); err != nil {
 					j.finish(response{err: err})

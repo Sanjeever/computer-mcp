@@ -194,5 +194,13 @@ func TestOffscreenWGC(t *testing.T) {
 				}
 			}
 		}()
+		b := backend.(*winBackend)
+		if b.idleReader == nil || b.idleReader.staging != nil || b.CaptureExpiry() == nil {
+			t.Fatal("capture retained pixels or lost idle device")
+		}
+	}
+	backend.(IdleCapture).ReleaseCapture()
+	if backend.(*winBackend).idleReader != nil || backend.(IdleCapture).CaptureExpiry() != nil {
+		t.Fatal("device not released")
 	}
 }

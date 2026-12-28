@@ -5,9 +5,37 @@ import (
 	"errors"
 	"image"
 	"testing"
+	"time"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
+
+type idleDesktop struct {
+	*fakeDesktop
+	expire   chan time.Time
+	released chan struct{}
+}
+
+func (b *idleDesktop) CaptureExpiry() <-chan time.Time { return b.expire }
+func (b *idleDesktop) ReleaseCapture()                 { b.expire = nil; close(b.released) }
+
+func TestCaptureReleaseWhileIdle(t *testing.T) {
+	_, f := setup()
+	expire := make(chan time.Time, 1)
+	b := &idleDesktop{fakeDesktop: f, expire: expire, released: make(chan struct{})}
+	engine := newEngine(t.Context(), func() (desktop.Backend, error) { return b, nil })
+	defer engine.Close()
+	r := engine.call(t.Context(), "probe", func(context.Context, *state) response { return response{} })
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	expire <- time.Now()
+	select {
+	case <-b.released:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not release idle device")
+	}
+}
 
 type fixtureStream struct {
 	rect           desktop.Rect

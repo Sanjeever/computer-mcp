@@ -23,6 +23,10 @@ import (
 )
 
 type winBackend struct {
+	// Warm D3D11 device with no staging texture, capture item or frame pool.
+	idleReader *textureReader
+	// Deadline for releasing the warm device on the desktop worker.
+	readerExpiry      <-chan time.Time
 	ocrPath           string
 	automation        *w.IUIAutomation
 	walker            *w.IUIAutomationTreeWalker
@@ -124,6 +128,7 @@ func (b *winBackend) clear() {
 	b.elements = nil
 }
 func (b *winBackend) Close() {
+	b.ReleaseCapture()
 	b.clear()
 	if b.idCache != nil {
 		b.idCache.Release()
@@ -141,6 +146,15 @@ func (b *winBackend) Close() {
 		b.automation.Release()
 	}
 	w.CoUninitialize()
+}
+
+func (b *winBackend) CaptureExpiry() <-chan time.Time { return b.readerExpiry }
+
+func (b *winBackend) ReleaseCapture() {
+	if b.idleReader != nil {
+		b.idleReader.close()
+	}
+	b.idleReader, b.readerExpiry = nil, nil
 }
 func (b *winBackend) Status() (Status, error) {
 	s := Status{Platform: "windows", Accessibility: true, ScreenCapture: true, OCR: b.ocrPath != "", Displays: []Display{}}

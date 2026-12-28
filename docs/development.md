@@ -27,6 +27,8 @@ Use freshly built launcher and host platform tarballs in `artifacts/`. `pack:che
 
 ## Architecture decisions
 
+WGC sessions, frame pools and staging textures end with each observation or wait. Creating a hardware device dominates small captures, so the locked worker keeps the bare D3D11 device and immediate context for ten seconds after a successful capture. Expiry, failure and shutdown release resources on the worker. No capture runs while idle.
+
 Live actions re-query controls on the locked worker because traversals replace native references. Numbered searches retain bounded Go metadata per window. Workflows share the batch progress publisher so a blocked native call cannot hide prior dispatches. Only completed checkpoints enter published progress.
 
 Windows selection and expansion use UIA SelectionItem and ExpandCollapse. Legacy buttons can expose an explicit MSAA default action. A control batch retains the original references inside one job. Each step checks the window and element again, reads back state when possible and publishes its receipt before the next step. A command may precede other steps. Its receipt stays unverified even if a later read succeeds. Background messages target a verified window or native child without using the physical input path.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"image"
 	"image/jpeg"
+	"time"
 )
 
 // A FrameStream is scoped to one observation or wait. A quiet source may
@@ -21,6 +22,13 @@ type DisplayCapture interface {
 
 type WindowCapture interface {
 	OpenWindowCapture(context.Context, Window, Rect, int) (FrameStream, error)
+}
+
+// IdleCapture lets the engine release cached native devices on the same
+// locked thread as acquisition. A nil channel means there is nothing to free.
+type IdleCapture interface {
+	CaptureExpiry() <-chan time.Time
+	ReleaseCapture()
 }
 
 func EncodeFrame(img image.Image) (Capture, error) {
