@@ -13,8 +13,17 @@ type RunArgs struct {
 	WindowSelector
 	// Steps execute in order under the desktop lock.
 	Steps []Step `json:"steps"`
+	// Recheck a live target before each pass and after the final pass.
+	Repeat *Repeat `json:"repeat,omitempty"`
 	// Optional observation after successful completion.
 	ObserveAfter *ActionObservation `json:"observe_after,omitempty"`
+}
+
+type Repeat struct {
+	// Upper bound on complete passes.
+	Max int `json:"max"`
+	// Stop when a matching control is in the original window's viewport.
+	Until Target `json:"until"`
 }
 
 func run(ctx context.Context, s *state, a RunArgs) response {
@@ -33,10 +42,36 @@ func run(ctx context.Context, s *state, a RunArgs) response {
 			images++
 		}
 	}
-	if images > 3 {
+	passes := 1
+	if a.Repeat != nil {
+		passes = a.Repeat.Max
+		if passes < 1 || passes > maxControlSteps/len(a.Steps) || a.Repeat.Until == (Target{}) || a.Repeat.Until.Ref != 0 {
+			return invalid("repeat requires live filters and at most 32 total steps")
+		}
+		if err := a.Repeat.Until.validate(); err != nil {
+			return response{err: err}
+		}
+	}
+	if images*passes > 3 {
 		return invalid("at most three screenshot steps")
 	}
-	return executeSteps(ctx, s, a.WindowSelector, a.Steps, a.ObserveAfter)
+	return a.execute(ctx, s)
+}
+
+func (a RunArgs) reached(ctx context.Context, s *state, windowID string) (bool, error) {
+	result, err := search(ctx, s, FindArgs{WindowSelector: WindowSelector{WindowID: windowID}, Target: a.Repeat.Until})
+	if err != nil {
+		return false, err
+	}
+	for _, e := range result.Matches {
+		if !e.Offscreen && e.Bounds.Valid() && e.Bounds.Intersects(result.Window.Bounds) {
+			return true, nil
+		}
+	}
+	if result.Truncated {
+		return false, desktop.Fail("incomplete_search", "repeat.until")
+	}
+	return false, nil
 }
 
 func (a Step) validateWait() error {

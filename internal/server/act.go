@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Sanjeever/computer-mcp/internal/desktop"
 )
@@ -411,36 +412,76 @@ func act(ctx context.Context, s *state, a ActArgs) response {
 	if err := a.validate(); err != nil {
 		return response{err: err}
 	}
-	return executeSteps(ctx, s, WindowSelector{}, []Step{a.Step}, a.ObserveAfter)
+	return (RunArgs{Steps: []Step{a.Step}, ObserveAfter: a.ObserveAfter}).execute(ctx, s)
 }
 
-func executeSteps(ctx context.Context, s *state, scope WindowSelector, steps []Step, after *ActionObservation) response {
-	p := batchProgress{actions: make([]batchStepResult, len(steps)), observeAfter: after != nil}
-	for i := range steps {
-		p.actions[i] = batchStepResult{Status: "not_run", Delivery: "not_delivered"}
-	}
+func (a RunArgs) execute(ctx context.Context, s *state) response {
+	p := batchProgress{actions: make([]batchStepResult, 0, len(a.Steps)), observeAfter: a.ObserveAfter != nil}
 	report := func() { s.reportBatchProgress(p) }
-	report()
-	for i, step := range steps {
-		if err := ctx.Err(); err != nil {
-			return p.interrupted(err)
+	initial := a.WindowSelector
+	if a.Repeat != nil {
+		w, err := initial.resolve(s.backend)
+		if err != nil {
+			return response{err: err}
 		}
-		if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 && step.Space != "desktop" {
-			step.WindowSelector = scope
-		}
-		if err := step.execute(ctx, s, &p.actions[i], report); err != nil {
-			return p.interrupted(err)
-		}
-		scope = WindowSelector{WindowID: p.actions[i].WindowID}
-		p.actions[i].Status = "completed"
-		p.completed++
-		report()
+		initial = WindowSelector{WindowID: w.ID}
 	}
+	scope := initial
+	for pass := 0; ; pass++ {
+		if a.Repeat != nil {
+			p.checking = true
+			report()
+			matched, err := a.reached(ctx, s, initial.WindowID)
+			if err != nil {
+				return p.interrupted(err)
+			}
+			if matched {
+				break
+			}
+			if pass == a.Repeat.Max {
+				return p.interrupted(desktop.Fail("repeat_limit", "repeat.until"))
+			}
+			scope = initial
+		}
+		p.checking = false
+		for range a.Steps {
+			p.actions = append(p.actions, batchStepResult{Status: "not_run", Delivery: "not_delivered"})
+		}
+		report()
+		for _, step := range a.Steps {
+			i := p.completed
+			if err := ctx.Err(); err != nil {
+				return p.interrupted(err)
+			}
+			if step.WindowSelector == (WindowSelector{}) && step.Target.Ref == 0 && step.Space != "desktop" {
+				step.WindowSelector = scope
+			}
+			if err := step.execute(ctx, s, &p.actions[i], report); err != nil {
+				return p.interrupted(err)
+			}
+			scope = WindowSelector{WindowID: p.actions[i].WindowID}
+			p.actions[i].Status = "completed"
+			p.completed++
+			p.checking = a.Repeat != nil && p.completed == len(p.actions)
+			report()
+		}
+		if a.Repeat == nil {
+			break
+		}
+		// Let the application consume queued input before checking the next pass.
+		select {
+		case <-ctx.Done():
+			return p.interrupted(ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	p.checking = false
+	report()
 	out := batchResult{Steps: p.actions}
-	if after == nil {
+	if a.ObserveAfter == nil {
 		return response{value: out}
 	}
-	r := observe(ctx, s, ObserveArgs{WindowID: p.actions[len(steps)-1].WindowID, Screenshot: after.Screenshot})
+	r := observe(ctx, s, ObserveArgs{WindowID: scope.WindowID, Screenshot: a.ObserveAfter.Screenshot})
 	out.observationErr = r.err
 	if r.err == nil {
 		out.Observation = r.value.(*Snapshot)

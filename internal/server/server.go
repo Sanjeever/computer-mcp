@@ -77,6 +77,9 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 	if name == "computer_act" || name == "computer_run" {
 		step := schema
 		if name == "computer_run" {
+			repeat := schema.Properties["repeat"]
+			repeat.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+			repeat.Properties["until"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
 			schema.Properties["steps"].Description = c.Text("run_steps")
 			step = schema.Properties["steps"].Items
 			step.AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}

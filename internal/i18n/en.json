@@ -1,4 +1,7 @@
 {
+  "repeat": "Repeat the steps up to max times until a live control filter matches in the initial window's viewport. Up to 32 steps and three screenshots across all passes.",
+  "repeat_limit": "The target was not visible after the last pass. Inspect the completed steps.",
+  "incomplete_search": "The search was truncated. Narrow the filters before continuing.",
   "computer_app": "Launch an application or open a file or web URL with its default handler. Optionally wait for one matching window and observe it. Check observation_error separately. Use computer_window to manage existing windows.",
   "app_action": "launch, open_file or open_url",
   "resource": "Windows executable name, macOS bundle identifier, absolute application or file path, or HTTP(S) URL. No command-line arguments.",

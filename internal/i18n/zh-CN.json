@@ -1,4 +1,7 @@
 {
+  "repeat": "最多重复 max 轮，直到初始窗口可视区域内出现匹配控件。全部轮次合计最多 32 步、三张检查点截图。",
+  "repeat_limit": "已达轮次上限，仍未看到目标，请检查已完成步骤。",
+  "incomplete_search": "搜索结果截断，请缩小查询范围再继续。",
   "computer_app": "启动应用，或通过默认程序打开文件或网址。可等待唯一匹配的窗口并观察，单独检查 observation_error。使用 computer_window 管理已有窗口。",
   "app_action": "launch、open_file 或 open_url",
   "resource": "Windows 可执行文件名、macOS 应用包标识、应用或文件绝对路径、HTTP(S) 网址。不接受命令行参数。",

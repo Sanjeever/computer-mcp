@@ -77,6 +77,7 @@ type batchResult struct {
 }
 
 type batchProgress struct {
+	checking     bool
 	actions      []batchStepResult
 	total        int
 	completed    int
@@ -87,6 +88,10 @@ type batchProgress struct {
 func (p batchProgress) interrupted(err error) response {
 	if p.actions != nil {
 		r := batchResult{Steps: slices.Clone(p.actions)}
+		if p.checking {
+			r.Steps = r.Steps[:p.completed]
+			return response{value: r, err: err}
+		}
 		if p.completed < len(r.Steps) {
 			r.StoppedAt = &p.completed
 			r.Steps[p.completed].Status = "failed"

@@ -70,6 +70,8 @@ Use `computer_clipboard({"action":"read"})` for plain text or `{"action":"write"
 
 ### Live workflows
 
+To scroll until a control enters the initial window's viewport, use `{"steps":[{"action":"scroll","point":{"x":200,"y":200},"delta_y":-3}],"repeat":{"max":8,"until":{"name":"Advanced"}}}`. The filter runs before the first pass and after each pass. A match can skip all input. Each pass starts in the initial window. Results list steps in execution order. A truncated miss stops with `incomplete_search`. Exhaustion returns `repeat_limit` with completed receipts. All passes together have the same 32-step, three-checkpoint and 15-second limits.
+
 `computer_run` accepts 1–32 steps. It checks argument shapes before starting and resolves targets at each step. The first step uses the request window or the active window. Later steps inherit the last result window. Override with a step selector or a numbered ref. For example, on a Windows app with an owned export dialog:
 
 ```json

@@ -61,3 +61,33 @@ func TestRunStopsAndPreservesReceipts(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestRepeatChecksBeforeAndAfterEachPass(t *testing.T) {
+	_, f := setup()
+	b := &batchTestDesktop{fakeDesktop: f, afterInput: func(_ context.Context, n int) error {
+		if n == 2 {
+			f.nodes[0].Name = "Advanced"
+		}
+		return nil
+	}}
+	cs, _ := connectBatchTest(t, b)
+	filter := map[string]any{"name": "Advanced"}
+	args := map[string]any{
+		"repeat":        map[string]any{"max": 2, "until": filter},
+		"steps":         []any{map[string]any{"action": "scroll", "point": map[string]any{"x": 100, "y": 100}, "delta_y": -3}},
+		"observe_after": map[string]any{},
+	}
+	for _, count := range []int{2, 0} {
+		var out batchResult
+		r := batchTestCall(t, cs, "computer_run", args, &out)
+		if r.IsError || len(out.Steps) != count || out.Observation == nil || f.inputs != 2 {
+			t.Fatalf("%+v %+v", r, out)
+		}
+	}
+	filter["name"] = "Missing"
+	var out batchResult
+	r := batchTestCall(t, cs, "computer_run", args, &out)
+	if !r.IsError || out.Failure == nil || out.Failure.Code != "repeat_limit" || len(out.Steps) != 2 || out.Steps[1].Status != "completed" || f.inputs != 4 {
+		t.Fatal(out)
+	}
+}
