@@ -1,4 +1,8 @@
 {
+  "computer_app": "启动应用，或通过默认程序打开文件或网址。可等待唯一匹配的窗口并观察，单独检查 observation_error。使用 computer_window 管理已有窗口。",
+  "app_action": "launch、open_file 或 open_url",
+  "resource": "Windows 可执行文件名、macOS 应用包标识、应用或文件绝对路径、HTTP(S) 网址。不接受命令行参数。",
+  "app_wait": "通过 window_id、by_app 或 by_title 匹配窗口。已有窗口也能匹配。",
   "annotate": "返回编号窗口 JPEG 和未标记原图。用 target.ref 操作控件。badge 坐标表示标签位置，不能用作点击目标。",
   "scale": "在 OCR 前将指定截图区域放大 2、3 或 4 倍，输出每边最多 2560 像素。",
   "computer_clipboard": "读取或替换系统剪贴板文本。写入会替换现有全部格式。另用快捷键粘贴到焦点所在的应用。",

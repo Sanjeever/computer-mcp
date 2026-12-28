@@ -68,6 +68,8 @@ Windows 应运行在目标用户的交互式会话中。`computer_status` 报告
 
 ## 工具
 
+用 `computer_app` 打开一个资源，不传命令行参数。`launch` 支持 Windows 可执行文件名、macOS 应用包标识或应用绝对路径。`open_file` 要求绝对路径，`open_url` 支持 HTTP(S)。例如 `{"action":"launch","resource":"notepad.exe","wait_for":{"by_app":"notepad.exe"},"observe_after":{"screenshot":true}}`。请使用窗口列表中实际的应用名或 ID。匹配包括已有窗口。打开请求被接受后，等待或观察失败会记录在 `observation_error`。重新启动前先检查已有窗口。
+
 用 `computer_find({"annotate":true})` 获取编号 JPEG 和随后的未标记原图。最多显示 64 个互不重叠的编号。请用 `target.ref` 操作控件，`badge` 为标签起点。查看细节时，在 `computer_observe` 指定截图区域，将 `scale` 设为 2、3 或 4。放大在截图后、OCR 前完成，每边最多 2560 像素。可直接使用放大后的图片坐标。
 
 用 `computer_clipboard({"action":"read"})` 读取纯文本，或用 `{"action":"write","text":"Ada"}` 将**剪贴板全部格式**替换为文本。UTF-8 上限为 1 MiB。清空后写入失败可能导致剪贴板为空。请另行发送粘贴快捷键，服务不会恢复之前的内容。

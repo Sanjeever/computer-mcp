@@ -535,6 +535,20 @@ static BOOL menuBelongsToWindow(AXUIElementRef item, AXUIElementRef window) {
 }
 
 static NSDictionary *dispatch(NSString *op, NSDictionary *args) {
+    if ([op isEqualToString:@"open_resource"]) {
+        NSString *resource = args[@"resource"];
+        NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
+        NSURL *url = nil;
+        if ([args[@"action"] isEqualToString:@"open_url"])
+            url = [NSURL URLWithString:resource];
+        else if ([resource isAbsolutePath])
+            url = [NSURL fileURLWithPath:resource];
+        else
+            url = [workspace URLForApplicationWithBundleIdentifier:resource];
+        if (!url || ![workspace openURL:url])
+            return failure(@"native_error", @"NSWorkspace could not open the resource");
+        return @{};
+    }
     if ([op isEqualToString:@"clipboard_read"]) {
         NSString *value = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
         if (!value)

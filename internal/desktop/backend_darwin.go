@@ -18,6 +18,10 @@ import (
 
 type macBackend struct{}
 
+func (*macBackend) OpenResource(action, resource string) error {
+	return macCall("open_resource", map[string]string{"action": action, "resource": resource}, nil)
+}
+
 func (*macBackend) ReadClipboard() (string, error) {
 	var result struct {
 		Text string `json:"text"`

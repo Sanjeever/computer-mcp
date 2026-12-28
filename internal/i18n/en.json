@@ -1,4 +1,8 @@
 {
+  "computer_app": "Launch an application or open a file or web URL with its default handler. Optionally wait for one matching window and observe it. Check observation_error separately. Use computer_window to manage existing windows.",
+  "app_action": "launch, open_file or open_url",
+  "resource": "Windows executable name, macOS bundle identifier, absolute application or file path, or HTTP(S) URL. No command-line arguments.",
+  "app_wait": "Match a window by window_id, by_app or by_title. Existing windows also match.",
   "annotate": "Return a numbered window JPEG and the unmarked original. Use target.ref for controls. Badge coordinates describe labels, not click points.",
   "scale": "Magnify a screenshot region by 2, 3 or 4 before OCR. Maximum output 2560 pixels per side.",
   "computer_clipboard": "Read or replace system clipboard text. Write replaces all existing formats. Use a separate key chord to paste into a focused application.",

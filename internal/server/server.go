@@ -23,6 +23,7 @@ type toolFailure struct {
 func New(version string, c i18n.Catalog, e *Engine) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "computer-mcp", Version: version}, &mcp.ServerOptions{Instructions: c.Text("instructions")})
 	register(s, e, c, "computer_status", true, status)
+	register(s, e, c, "computer_app", false, app)
 	register(s, e, c, "computer_clipboard", false, clipboard)
 	register(s, e, c, "computer_run", false, run)
 	register(s, e, c, "computer_act", false, act)
@@ -65,6 +66,14 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 		schema.Properties["action"].Description = c.Text("clipboard_action")
 		schema.Properties["text"].Description = c.Text("clipboard_text")
 	}
+	if name == "computer_app" {
+		schema.Properties["action"].Enum = []any{"launch", "open_file", "open_url"}
+		schema.Properties["action"].Description = c.Text("app_action")
+		schema.Properties["wait_for"].Description = c.Text("app_wait")
+		schema.Properties["wait_for"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+		schema.Properties["observe_after"].Description = c.Text("act_observe_after")
+		schema.Properties["observe_after"].AdditionalProperties = &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	}
 	if name == "computer_act" || name == "computer_run" {
 		step := schema
 		if name == "computer_run" {
@@ -106,7 +115,7 @@ func register[A any](s *mcp.Server, e *Engine, c i18n.Catalog, name string, read
 				message = c.Text("target_obscured_windows")
 			}
 			v := toolFailure{Code: code, Message: message, Detail: detail, Timing: r.timing}
-			if name == "computer_action" || name == "computer_background" || name == "computer_clipboard" {
+			if name == "computer_action" || name == "computer_background" || name == "computer_clipboard" || name == "computer_app" {
 				v.Delivery = "not_delivered"
 				if receipt, ok := r.value.(actionResult); ok {
 					v.Delivery = receipt.Delivery

@@ -25,6 +25,7 @@ type ActionObservation struct {
 }
 
 type actionResult struct {
+	WindowID         string       `json:"window_id,omitempty"`
 	Delivery         string       `json:"delivery"`
 	AlreadySatisfied bool         `json:"already_satisfied,omitempty"`
 	Observation      *Snapshot    `json:"observation,omitempty"`

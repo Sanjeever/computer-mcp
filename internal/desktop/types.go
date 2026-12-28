@@ -182,6 +182,10 @@ type Clipboard interface {
 	WriteClipboard(context.Context, string) error
 }
 
+type ResourceOpener interface {
+	OpenResource(action, resource string) error
+}
+
 type Display struct {
 	ID     string `json:"display_id"`
 	Bounds Rect   `json:"bounds"`
